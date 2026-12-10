@@ -6,12 +6,12 @@ export default async function CalendarioPage() {
   const user = await requireUser();
   const tecnici = await prisma.user.findMany({ select: { id: true, name: true, email: true }, orderBy: { name: "asc" } });
   return (
-    <>
+    <div className="largo">
       <h2 className="h2">Calendario interventi</h2>
       <Calendario
         io={user.id}
         tecnici={tecnici.map((t) => ({ id: t.id, nome: t.name ?? t.email ?? t.id }))}
       />
-    </>
+    </div>
   );
 }
