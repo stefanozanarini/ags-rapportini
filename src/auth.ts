@@ -4,6 +4,7 @@ import MicrosoftEntraID from "next-auth/providers/microsoft-entra-id";
 import Credentials from "next-auth/providers/credentials";
 import { PrismaAdapter } from "@auth/prisma-adapter";
 import { redirect } from "next/navigation";
+import { timingSafeEqual } from "node:crypto";
 import { prisma } from "@/lib/db";
 
 declare module "next-auth" {
@@ -19,11 +20,17 @@ export const GRAPH_SCOPES =
 export const ENTRA_ID = "microsoft-entra-id";
 export const entraConfigured = !!process.env.AUTH_MICROSOFT_ENTRA_ID_ID;
 export const devLogin = process.env.AUTH_DEV_LOGIN === "true";
+export const devPassword = process.env.AUTH_DEV_PASSWORD ?? "";
 
 const adminEmails = (process.env.ADMIN_EMAILS ?? "")
   .split(",")
   .map((s) => s.trim().toLowerCase())
   .filter(Boolean);
+
+function sameSecret(a: string, b: string) {
+  const x = Buffer.from(a), y = Buffer.from(b);
+  return x.length === y.length && timingSafeEqual(x, y);
+}
 
 const providers: Provider[] = [];
 
@@ -41,14 +48,15 @@ if (devLogin) {
     Credentials({
       id: "dev",
       name: "Accesso di sviluppo",
-      credentials: { email: { label: "Email" } },
+      credentials: { email: { label: "Email" }, password: { label: "Password", type: "password" } },
       async authorize(c) {
         const email = String(c?.email ?? "").trim().toLowerCase();
         if (!email.includes("@")) return null;
+        if (devPassword && !sameSecret(String(c?.password ?? ""), devPassword)) return null;
         return prisma.user.upsert({
           where: { email },
           update: {},
-          create: { email, name: email.split("@")[0] },
+          create: { email, name: email.split("@")[0], ruolo: adminEmails.includes(email) ? "ADMIN" : "TECNICO" },
         });
       },
     }),

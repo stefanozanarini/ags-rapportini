@@ -1,4 +1,9 @@
-{$APP_DOMAIN} {
+{
+	# Collegandosi a un IP il client non invia SNI: usa comunque il certificato di APP_DOMAIN
+	default_sni {$APP_DOMAIN}
+}
+
+https://{$APP_DOMAIN}:{$HTTPS_PORT} {
 	encode gzip
 	reverse_proxy app:3000
 }

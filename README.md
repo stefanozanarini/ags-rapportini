@@ -34,6 +34,24 @@ docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
 
 L'app è su http://localhost:13000 e si entra con la sola email (es. `demo@agsmedia.it` dopo il seed). **Mai attivo in produzione.**
 
+## Deploy sulla VM 10.34.2.6
+
+Sulla VM gira anche lo stack RMM (`/opt/open-rmm`, porte 443 e 8445): AGS Rapportini sta in `/opt/ags-rapportini` come progetto Docker separato (`name: ags-rapportini`, rete `172.30.0.0/24`, limiti di memoria) ed è pubblicato su **https://10.34.2.6:8444** con certificato autofirmato della CA interna di Caddy.
+
+Aggiornare dopo una modifica (l'immagine si costruisce sul PC e si copia, la VM ha solo 2 CPU):
+
+```bash
+docker compose build app
+docker save ags-rapportini:latest | gzip -1 | ssh -i ~/.ssh/id_ed25519_openrmm agsmedia@10.34.2.6 'gunzip | docker load'
+ssh -i ~/.ssh/id_ed25519_openrmm agsmedia@10.34.2.6 'cd /opt/ags-rapportini && docker compose up -d'
+```
+
+Il `.env` della VM (permessi 600) contiene i segreti generati sul posto, compresa la password dell'accesso di prova:
+
+```bash
+ssh -i ~/.ssh/id_ed25519_openrmm agsmedia@10.34.2.6 'grep AUTH_DEV_PASSWORD /opt/ags-rapportini/.env'
+```
+
 ## Registrazione dell'app in Microsoft Entra ID
 
 1. Entra admin center → *Applicazioni* → *Registrazioni app* → *Nuova registrazione*, account solo del tenant AGS.
