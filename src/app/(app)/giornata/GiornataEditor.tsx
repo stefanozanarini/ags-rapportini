@@ -54,6 +54,17 @@ const vuoto = (): Item => ({
 });
 const perServer = ({ key, stato, ...x }: Item): ItemInput => x;
 
+/** Fine dell'intervento che termina più tardi nella giornata: inizio proposto per il successivo. */
+function fineGiornata(items: Item[]): string {
+  const fini = items
+    .filter((i) => isHHMM(i.inizio))
+    .map((i) => [i.inizio, endTime(i.inizio, i.minuti)])
+    // endTime riparte da 00:00 dopo mezzanotte: quegli interventi non propongono nulla
+    .filter(([inizio, fine]) => fine > inizio)
+    .map(([, fine]) => fine);
+  return fini.sort().at(-1) ?? "";
+}
+
 export default function GiornataEditor(props: {
   giorno: string;
   iniziali: Item[];
@@ -72,7 +83,7 @@ export default function GiornataEditor(props: {
 }) {
   const { giorno, suggerimenti, clienti, categorie } = props;
   const router = useRouter();
-  const [primo] = useState(() => (props.nuovo !== undefined ? { ...vuoto(), inizio: props.nuovo, minuti: props.nuovoMinuti ?? 60 } : null));
+  const [primo] = useState(() => (props.nuovo !== undefined ? { ...vuoto(), inizio: props.nuovo || fineGiornata(props.iniziali), minuti: props.nuovoMinuti ?? 60 } : null));
   const [items, setItems] = useState<Item[]>(() => (primo ? [...props.iniziali, primo] : props.iniziali));
   // Interventi con modifiche non salvate (per chiave)
   const [modificati, setModificati] = useState<Set<string>>(() => new Set(primo ? [primo.key] : []));
@@ -219,12 +230,11 @@ export default function GiornataEditor(props: {
             ))}
           </div>
           <div className="row" style={{ marginTop: 12 }}>
-            <button className="btn" onClick={() => aggiungi(vuoto())}>＋ Nuovo intervento</button>
+            <button className="btn" onClick={() => aggiungi({ ...vuoto(), inizio: fineGiornata(items) })}>＋ Nuovo intervento</button>
             {items.length > 0 && (
               <button className="btn" onClick={() => {
                 const u = items[items.length - 1];
-                const fine = u.inizio ? endTime(u.inizio, u.minuti) : "";
-                aggiungi({ ...vuoto(), cliente: u.cliente, modo: u.modo, sede: u.sede, categoria: u.categoria, tipo: u.tipo, progetto: u.progetto, inizio: fine });
+                aggiungi({ ...vuoto(), cliente: u.cliente, modo: u.modo, sede: u.sede, categoria: u.categoria, tipo: u.tipo, progetto: u.progetto, inizio: fineGiornata(items) });
               }}>＋ Stesso cliente</button>
             )}
           </div>
