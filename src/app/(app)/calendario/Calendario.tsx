@@ -16,15 +16,18 @@ import {
 type Riga = {
   id: string; giorno: string; inizio: string | null; minuti: number; cliente: string; tecnico: string;
   modo: "ONSITE" | "REMOTO"; tipo: "STANDARD" | "PROGETTO"; progetto: string | null; sede: string | null;
-  categoria: string | null; attivita: string;
+  categoria: string | null; attivita: string; colore: string | null;
   stato: "DA_INVIARE" | "INVIATO" | "CHIUSO"; mio: boolean;
 };
 
 /** Promemoria personale: nel calendario ma fuori da rapportini, report e totali. */
-type Prom = { id: string; giorno: string; inizio: string | null; minuti: number; titolo: string; note: string; autore: string; mio: boolean };
+type Prom = { id: string; giorno: string; inizio: string | null; minuti: number; titolo: string; note: string; autore: string; colore: string | null; mio: boolean };
 
 const COLORE = { DA_INVIARE: "#1d3fb5", INVIATO: "#2f7d32", CHIUSO: "#5b6585" } as const;
 const STATO = { DA_INVIARE: "Da inviare", INVIATO: "Inviato", CHIUSO: "Chiuso" } as const;
+// Nel calendario il colore indica il tecnico; lo stato è un segno davanti al titolo
+const SEGNO = { DA_INVIARE: "", INVIATO: "✓ ", CHIUSO: "🔒 " } as const;
+const SENZA_COLORE = "#6b7280";
 const VISTE = ["dayGridMonth", "settimanaLavorativa", "timeGridWeek", "timeGridDay", "listWeek"];
 // La vista scelta resta per la sessione del browser; ogni nuovo accesso parte dalla settimana lavorativa
 const KEY_VISTA = "cal-vista";
@@ -52,7 +55,7 @@ function puntoCalendario(x: number, y: number) {
   return { giorno, ora: `${String(Math.floor(tot / 60)).padStart(2, "0")}:${String(tot % 60).padStart(2, "0")}` };
 }
 
-export default function Calendario({ io, tecnici }: { io: string; tecnici: { id: string; nome: string }[] }) {
+export default function Calendario({ io, tecnici }: { io: string; tecnici: { id: string; nome: string; colore: string | null }[] }) {
   const router = useRouter();
   const ref = useRef<FullCalendar>(null);
   const [tecnico, setTecnico] = useState(io);
@@ -190,7 +193,8 @@ export default function Calendario({ io, tecnici }: { io: string; tecnici: { id:
         id: `p-${p.id}`, title: `🔔 ${[p.titolo, tecnico === "" ? p.autore : null].filter(Boolean).join(" · ")}`,
         // Visibili a tutti, ma si spostano e modificano solo i propri
         classNames: ["prom", p.mio ? "" : "altrui"], editable: p.mio, extendedProps: { prom: p },
-        backgroundColor: "#fdf0e1", borderColor: "#a4500b", textColor: "#7a3a06",
+        // Fondo ambra dei promemoria, bordo del colore di chi l'ha creato
+        backgroundColor: "#fdf0e1", borderColor: p.colore ?? "#a4500b", textColor: "#7a3a06",
       };
       if (!p.inizio) return { ...base, start: p.giorno, allDay: true };
       const fine = endTime(p.inizio, p.minuti);
@@ -200,9 +204,9 @@ export default function Calendario({ io, tecnici }: { io: string; tecnici: { id:
       const titolo = [r.cliente, tecnico === "" ? r.tecnico : null, r.progetto].filter(Boolean).join(" · ");
       const base = {
         id: r.id,
-        title: titolo,
-        color: COLORE[r.stato],
-        classNames: [r.mio ? "" : "altrui"],
+        title: SEGNO[r.stato] + titolo,
+        color: r.colore ?? SENZA_COLORE,
+        classNames: [r.mio ? "" : "altrui", r.stato === "CHIUSO" ? "chiuso" : ""],
         // Si trascinano solo i propri interventi non ancora inviati
         editable: r.mio && r.stato === "DA_INVIARE",
         extendedProps: r,
@@ -313,9 +317,11 @@ export default function Calendario({ io, tecnici }: { io: string; tecnici: { id:
       )}
       {dlg && <DialogoPromemoria p={dlg} salva={salvaDlg} elimina={() => eliminaProm(dlg)} chiudi={() => setDlg(null)} />}
       <p className="small mut">
-        <span className="tag" style={{ background: COLORE.DA_INVIARE, color: "#fff" }}>Da inviare</span>{" "}
-        <span className="tag" style={{ background: COLORE.INVIATO, color: "#fff" }}>Inviato</span>{" "}
-        <span className="tag" style={{ background: COLORE.CHIUSO, color: "#fff" }}>Chiuso</span>{" "}
+        {tecnici.map((t) => (
+          <span key={t.id}><span className="tag" style={{ background: t.colore ?? SENZA_COLORE, color: "#fff" }}>{t.nome}</span>{" "}</span>
+        ))}
+        <span className="tag">✓ inviato</span>{" "}<span className="tag">🔒 chiuso</span>{" "}
+        Il colore si sceglie in <a href="/impostazioni#colore">Impostazioni</a>.<br />
         Clic su un intervento: riepilogo; doppio clic: modifica; trascinalo per spostarlo.
         Clic su un giorno per aprire la giornata; tasto destro per creare interventi e promemoria, copiare e incollare.
         I promemoria (🔔) sono visibili a tutti, li modifica solo chi li ha creati e non contano nei rapportini né nei report.

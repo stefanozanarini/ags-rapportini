@@ -41,10 +41,10 @@ Sulla VM gira anche lo stack RMM (`/opt/open-rmm`, porte 443 e 8445): AGS Rappor
 Aggiornare dopo una modifica (l'immagine si costruisce sul PC e si copia, la VM ha solo 2 CPU):
 
 ```bash
-docker compose build app
-docker save ags-rapportini:latest | gzip -1 | ssh -i ~/.ssh/id_ed25519_openrmm agsmedia@10.34.2.6 'gunzip | docker load'
-ssh -i ~/.ssh/id_ed25519_openrmm agsmedia@10.34.2.6 'cd /opt/ags-rapportini && docker compose up -d'
+scripts/deploy-vm.sh
 ```
+
+Lo script si ferma se sul disco Docker della VM (`/dati/containers`, 51 GB, condiviso con RMM) restano meno di 5 GB, e dopo l'aggiornamento rimuove l'immagine precedente. **Il disco pieno ferma anche il database di RMM**: il 10/12/2026 le immagini vecchie lasciate dagli aggiornamenti più la build cache di RMM (37 GB) l'hanno riempito, con RMM in errore per circa 9 minuti.
 
 Il `.env` della VM (permessi 600) contiene i segreti generati sul posto, compresa la password dell'accesso di prova:
 

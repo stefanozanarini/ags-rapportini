@@ -13,11 +13,11 @@ export async function GET(req: NextRequest) {
 
   const righe = await prisma.promemoria.findMany({
     where: { userId: q.get("tecnico") || undefined, data: { gte: dbDate(start), lt: dbDate(end) } },
-    include: { user: { select: { name: true, email: true } } },
+    include: { user: { select: { name: true, email: true, colore: true } } },
     orderBy: [{ data: "asc" }, { inizio: "asc" }],
   });
   return NextResponse.json(righe.map((p) => ({
     id: p.id, giorno: fromDbDate(p.data), inizio: p.inizio, minuti: p.minuti, titolo: p.titolo, note: p.note,
-    autore: p.user.name ?? p.user.email, mio: p.userId === s.user.id,
+    autore: p.user.name ?? p.user.email, colore: p.user.colore, mio: p.userId === s.user.id,
   })));
 }

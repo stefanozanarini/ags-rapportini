@@ -24,6 +24,8 @@ model User {
   ruolo         Ruolo     @default(TECNICO)
   // Nome che compare sui rapportini
   nomeRapportini String?
+  // Colore personale nel calendario (uno dei COLORI_TECNICI, diverso per ogni tecnico)
+  colore        String?   @unique
   creatoIl      DateTime  @default(now())
 
   accounts         Account[]

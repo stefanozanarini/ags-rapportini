@@ -132,6 +132,15 @@ label.f { display: grid; gap: 4px; font-size: 14px; font-weight: 600; color: var
   .calwrap .fc .fc-button { padding: 4px 8px; font-size: 13px; }
 }
 
+/* ---- Scelta del colore del tecnico ---- */
+.colori { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
+.col { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 12px; cursor: pointer; min-height: 44px; }
+.col input { position: absolute; opacity: 0; pointer-events: none; }
+.col .sw { flex: none; width: 26px; height: 26px; border-radius: 8px; }
+.col:has(input:checked) { border-color: var(--blue); box-shadow: 0 0 0 2px var(--blue); }
+.col:has(input:focus-visible) { outline: 2px solid var(--blue); outline-offset: 2px; }
+.col:has(input:disabled) { opacity: .45; cursor: not-allowed; }
+
 /* ---- Login ---- */
 .login { max-width: 420px; margin: 10vh auto; text-align: center; display: grid; gap: 14px; }
 
@@ -164,7 +173,8 @@ label.f { display: grid; gap: 4px; font-size: 14px; font-weight: 600; color: var
   .riep { position: fixed; left: 8px; right: 8px; bottom: 8px; z-index: 15; max-height: 60vh; overflow-y: auto; box-shadow: 0 -6px 24px rgb(0 0 0 / .2); }
 }
 .calwrap .fc .selez { outline: 3px solid color-mix(in srgb, var(--warn) 70%, transparent); outline-offset: 1px; z-index: 3; }
-.calwrap .fc .prom { border-style: dashed; }
+.calwrap .fc .prom { border-style: dashed; border-left: 4px solid; }
+.calwrap .fc .chiuso { opacity: .6; }
 .dlg { border: 1px solid var(--line); border-radius: 18px; padding: 0; width: min(440px, calc(100vw - 32px)); background: var(--card); color: var(--ink); }
 .dlg::backdrop { background: rgb(10 15 30 / .45); }
 .dlg form { display: grid; gap: 10px; padding: 16px; }

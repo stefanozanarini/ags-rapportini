@@ -16,7 +16,7 @@ export async function GET(req: NextRequest) {
 
   const righe = await prisma.intervento.findMany({
     where: { userId, data: { gte: dbDate(start), lt: dbDate(end) } },
-    include: { cliente: true, user: { select: { name: true, email: true } }, progetto: true, sede: true, categoria: true },
+    include: { cliente: true, user: { select: { name: true, email: true, colore: true } }, progetto: true, sede: true, categoria: true },
     orderBy: [{ data: "asc" }, { ordine: "asc" }],
   });
 
@@ -28,6 +28,7 @@ export async function GET(req: NextRequest) {
       minuti: r.minuti,
       cliente: r.cliente.nome,
       tecnico: r.user.name ?? r.user.email,
+      colore: r.user.colore,
       modo: r.modo,
       tipo: r.tipo,
       categoria: r.categoria?.nome ?? null,
