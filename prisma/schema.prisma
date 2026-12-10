@@ -1,0 +1,256 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "debian-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------- Utenti e autenticazione (Auth.js) ----------
+
+enum Ruolo {
+  TECNICO
+  ADMIN
+}
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String?   @unique
+  emailVerified DateTime?
+  image         String?
+  ruolo         Ruolo     @default(TECNICO)
+  // Nome che compare sui rapportini
+  nomeRapportini String?
+  creatoIl      DateTime  @default(now())
+
+  accounts         Account[]
+  sessions         Session[]
+  interventi       Intervento[]
+  attivita         Attivita[]
+  sync             SyncStato[]
+  chiamateAssegnate Chiamata[] @relation("assegnatario")
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+// ---------- Anagrafica ----------
+
+model Cliente {
+  id              String   @id @default(cuid())
+  nome            String   @unique
+  emailRapportini String?
+  // Domini email usati per riconoscere il cliente nelle mail (es. "acme.it")
+  domini          String[]
+  // Numeri di telefono/WhatsApp per riconoscere il cliente in chiamate e messaggi
+  telefoni        String[]
+  attivo          Boolean  @default(true)
+
+  sedi       Sede[]
+  progetti   Progetto[]
+  interventi Intervento[]
+  attivita   Attivita[]
+  chiamate   Chiamata[]
+}
+
+model Sede {
+  id         String       @id @default(cuid())
+  clienteId  String
+  nome       String
+  cliente    Cliente      @relation(fields: [clienteId], references: [id], onDelete: Cascade)
+  interventi Intervento[]
+
+  @@unique([clienteId, nome])
+}
+
+model Progetto {
+  id         String       @id @default(cuid())
+  clienteId  String
+  nome       String
+  cliente    Cliente      @relation(fields: [clienteId], references: [id], onDelete: Cascade)
+  interventi Intervento[]
+
+  @@unique([clienteId, nome])
+}
+
+model Categoria {
+  id         String       @id @default(cuid())
+  nome       String       @unique
+  interventi Intervento[]
+}
+
+// ---------- Chiamate (richieste di assistenza) ----------
+
+enum StatoChiamata {
+  APERTA
+  IN_CORSO
+  CHIUSA
+}
+
+enum Priorita {
+  BASSA
+  NORMALE
+  ALTA
+  URGENTE
+}
+
+model Chiamata {
+  id            String        @id @default(cuid())
+  clienteId     String
+  richiedente   String?
+  contatto      String?
+  oggetto       String
+  descrizione   String?
+  priorita      Priorita      @default(NORMALE)
+  stato         StatoChiamata @default(APERTA)
+  assegnatoAId  String?
+  apertaIl      DateTime      @default(now())
+  chiusaIl      DateTime?
+
+  cliente    Cliente      @relation(fields: [clienteId], references: [id])
+  assegnatoA User?        @relation("assegnatario", fields: [assegnatoAId], references: [id])
+  interventi Intervento[]
+}
+
+// ---------- Interventi / rapportini ----------
+
+enum Modo {
+  ONSITE
+  REMOTO
+}
+
+enum TipoIntervento {
+  STANDARD
+  PROGETTO
+}
+
+enum StatoRapportino {
+  DA_INVIARE
+  INVIATO
+  CHIUSO
+}
+
+model Intervento {
+  id          String          @id @default(cuid())
+  userId      String
+  clienteId   String
+  data        DateTime        @db.Date
+  // "HH:MM" opzionale; la fine è inizio + minuti
+  inizio      String?
+  minuti      Int
+  modo        Modo            @default(ONSITE)
+  tipo        TipoIntervento  @default(STANDARD)
+  progettoId  String?
+  sedeId      String?
+  categoriaId String?
+  chiamataId  String?
+  attivitaSvolta String       @default("")
+  ordine      Int             @default(0)
+
+  stato       StatoRapportino @default(DA_INVIARE)
+  inviatoA    String?
+  inviatoIl   DateTime?
+  // Tratti della firma come JSON [[x,y],...][] su canvas 600x200
+  firma       Json?
+  firmatario  String?
+  firmatoIl   DateTime?
+  chiusoIl    DateTime?
+
+  creatoIl    DateTime        @default(now())
+  aggiornatoIl DateTime       @updatedAt
+
+  user      User       @relation(fields: [userId], references: [id])
+  cliente   Cliente    @relation(fields: [clienteId], references: [id])
+  progetto  Progetto?  @relation(fields: [progettoId], references: [id])
+  sede      Sede?      @relation(fields: [sedeId], references: [id])
+  categoria Categoria? @relation(fields: [categoriaId], references: [id])
+  chiamata  Chiamata?  @relation(fields: [chiamataId], references: [id])
+  attivita  Attivita[]
+
+  @@index([userId, data])
+  @@index([clienteId, data])
+}
+
+// ---------- Attività raccolte dalle fonti (suggerimenti) ----------
+
+enum Fonte {
+  MAIL_RICEVUTA
+  MAIL_INVIATA
+  CALENDARIO
+  WHATSAPP
+  SMS
+  TELEFONATA
+}
+
+model Attivita {
+  id          String    @id @default(cuid())
+  userId      String
+  fonte       Fonte
+  // Id dell'elemento nel sistema sorgente (es. id messaggio Graph)
+  externalId  String
+  inizio      DateTime
+  fine        DateTime?
+  titolo      String
+  // Email o numero della controparte, usato per riconoscere il cliente
+  controparte String?
+  anteprima   String?
+  clienteId   String?
+  // Valorizzato quando il tecnico trasforma il suggerimento in intervento
+  interventoId String?
+  ignorata    Boolean   @default(false)
+  raccoltaIl  DateTime  @default(now())
+
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  cliente    Cliente?    @relation(fields: [clienteId], references: [id])
+  intervento Intervento? @relation(fields: [interventoId], references: [id], onDelete: SetNull)
+
+  @@unique([userId, fonte, externalId])
+  @@index([userId, inizio])
+}
+
+model SyncStato {
+  id        String    @id @default(cuid())
+  userId    String
+  fonte     String
+  ultimoSync DateTime?
+  errore    String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, fonte])
+}

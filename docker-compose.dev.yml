@@ -1,0 +1,6 @@
+# Solo sviluppo: espone l'app direttamente su http://localhost:13000 senza proxy HTTPS.
+# docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
+services:
+  app:
+    ports:
+      - "127.0.0.1:13000:3000"

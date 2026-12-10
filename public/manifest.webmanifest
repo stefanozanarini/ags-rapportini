@@ -1,0 +1,10 @@
+{
+  "name": "AGS · Interventi",
+  "short_name": "Interventi",
+  "start_url": "/giornata",
+  "display": "standalone",
+  "background_color": "#eef2fb",
+  "theme_color": "#1d3fb5",
+  "lang": "it",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

@@ -1,0 +1,49 @@
+# AGS Rapportini
+
+Web app (PC e mobile) per i rapportini di intervento dei tecnici AGS MEDIA. Mentre il tecnico compila la giornata, l'app propone come suggerimenti le mail, gli appuntamenti e le chiamate raccolti da Microsoft 365.
+
+## Componenti (tutti in container Linux)
+
+| Servizio | Cosa fa |
+|---|---|
+| `db` | PostgreSQL 17 |
+| `app` | Next.js: interfaccia e API; all'avvio applica le migrazioni |
+| `worker` | ogni `SYNC_INTERVAL_MIN` minuti legge mail e calendari Microsoft 365 di ogni tecnico e li salva come suggerimenti |
+| `proxy` | Caddy, HTTPS automatico su `APP_DOMAIN` |
+
+## Avvio
+
+```bash
+cp .env.example .env    # compilare i valori
+docker compose up -d --build
+```
+
+Dati di esempio (clienti, categorie e suggerimenti finti per oggi):
+
+```bash
+docker compose exec app npx tsx prisma/seed.ts demo@agsmedia.it
+```
+
+### Sviluppo locale senza Microsoft 365
+
+In `.env` impostare `AUTH_DEV_LOGIN=true` e `AUTH_URL=http://localhost:13000`, poi:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
+```
+
+L'app è su http://localhost:13000 e si entra con la sola email (es. `demo@agsmedia.it` dopo il seed). **Mai attivo in produzione.**
+
+## Registrazione dell'app in Microsoft Entra ID
+
+1. Entra admin center → *Applicazioni* → *Registrazioni app* → *Nuova registrazione*, account solo del tenant AGS.
+2. URI di reindirizzamento (Web): `https://<APP_DOMAIN>/api/auth/callback/microsoft-entra-id`.
+3. *Certificati e segreti* → nuovo segreto client.
+4. *Autorizzazioni API* → Microsoft Graph, delegate: `User.Read`, `Mail.Read`, `Calendars.Read`, `Calendars.Read.Shared`, `offline_access` → *Concedi consenso amministratore*.
+5. In `.env`: `AUTH_MICROSOFT_ENTRA_ID_ID` (ID applicazione), `AUTH_MICROSOFT_ENTRA_ID_SECRET`, `AUTH_MICROSOFT_ENTRA_ID_ISSUER=https://login.microsoftonline.com/<tenant-id>/v2.0`.
+
+Al primo accesso ogni tecnico autorizza la lettura; il worker usa il refresh token salvato. I calendari condivisi vengono letti se il tecnico li ha aggiunti in Outlook.
+
+## Riconoscimento del cliente
+
+In *Impostazioni → Clienti* si indicano i domini email (es. `acme.it`) e i telefoni di ogni cliente: i suggerimenti con quella controparte vengono attribuiti al cliente, e "Aggiungi" precompila l'intervento.

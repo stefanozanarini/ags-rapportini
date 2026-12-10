@@ -1,0 +1,304 @@
+"use client";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import type { Fonte, Modo, StatoRapportino, TipoIntervento } from "@prisma/client";
+import { addDays, durata, endTime, isHHMM, todayKey } from "@/lib/date";
+import { ignoraAttivita, salvaGiornata } from "./actions";
+
+export type Item = {
+  key: string;
+  id?: string;
+  cliente: string;
+  inizio: string;
+  minuti: number;
+  modo: Modo;
+  tipo: TipoIntervento;
+  progetto: string;
+  sede: string;
+  categoria: string;
+  attivitaSvolta: string;
+  attivitaIds: string[];
+  stato?: StatoRapportino;
+};
+
+export type Suggerimento = {
+  id: string;
+  fonte: Fonte;
+  ora: string;
+  oraFine: string | null;
+  minuti: number | null;
+  titolo: string;
+  controparte: string | null;
+  anteprima: string | null;
+  cliente: string | null;
+  usato: boolean;
+  ignorata: boolean;
+};
+
+type Cliente = { nome: string; sedi: string[]; progetti: string[] };
+
+const FONTE: Record<Fonte, [string, string]> = {
+  MAIL_RICEVUTA: ["📥", "Mail ricevuta"],
+  MAIL_INVIATA: ["📤", "Mail inviata"],
+  CALENDARIO: ["📅", "Appuntamento"],
+  WHATSAPP: ["💬", "WhatsApp"],
+  SMS: ["✉️", "SMS"],
+  TELEFONATA: ["📞", "Telefonata"],
+};
+
+const DURATE = [15, 30, 45, 60, 90, 120, 180, 240, 300, 360, 420, 480];
+const nuovoKey = () => Math.random().toString(36).slice(2);
+const vuoto = (): Item => ({
+  key: nuovoKey(), cliente: "", inizio: "", minuti: 60, modo: "ONSITE", tipo: "STANDARD",
+  progetto: "", sede: "", categoria: "", attivitaSvolta: "", attivitaIds: [],
+});
+
+export default function GiornataEditor(props: {
+  giorno: string;
+  iniziali: Item[];
+  suggerimenti: Suggerimento[];
+  clienti: Cliente[];
+  categorie: string[];
+  ultimoSync: string | null;
+  erroreSync: string | null;
+}) {
+  const { giorno, suggerimenti, clienti, categorie } = props;
+  const router = useRouter();
+  const [items, setItems] = useState<Item[]>(props.iniziali);
+  const [dirty, setDirty] = useState(false);
+  const [msg, setMsg] = useState<{ t: string; err?: boolean } | null>(null);
+  const [salvando, startSave] = useTransition();
+  const [sincro, setSincro] = useState(false);
+  const [mostraIgnorate, setMostraIgnorate] = useState(false);
+  const dataRef = useRef<HTMLInputElement>(null);
+
+  const perNome = useMemo(() => new Map(clienti.map((c) => [c.nome, c])), [clienti]);
+  const totale = items.reduce((s, x) => s + (x.cliente.trim() ? x.minuti : 0), 0);
+  const usatiOra = new Set(items.flatMap((i) => i.attivitaIds));
+
+  useEffect(() => {
+    if (!dirty) return;
+    const h = (e: BeforeUnloadEvent) => e.preventDefault();
+    addEventListener("beforeunload", h);
+    return () => removeEventListener("beforeunload", h);
+  }, [dirty]);
+
+  const vai = (d: string) => {
+    if (dirty && !confirm("Ci sono modifiche non salvate. Cambiare giorno comunque?")) return;
+    router.push(`/giornata?d=${d}`);
+  };
+
+  const set = (key: string, patch: Partial<Item>) => {
+    setItems((xs) => xs.map((x) => (x.key === key ? { ...x, ...patch } : x)));
+    setDirty(true);
+    setMsg(null);
+  };
+
+  const aggiungi = (it: Item) => {
+    setItems((xs) => [...xs, it]);
+    setDirty(true);
+  };
+
+  const daSuggerimento = (s: Suggerimento) => {
+    // Se esiste già un intervento per lo stesso cliente lo arricchisce invece di crearne uno nuovo
+    const stesso = s.cliente && items.find((i) => i.cliente === s.cliente && (!i.stato || i.stato === "DA_INVIARE"));
+    if (stesso) {
+      set(stesso.key, {
+        attivitaIds: [...stesso.attivitaIds, s.id],
+        attivitaSvolta: [stesso.attivitaSvolta, s.titolo].filter(Boolean).join("\n"),
+      });
+      return;
+    }
+    aggiungi({
+      ...vuoto(),
+      cliente: s.cliente ?? "",
+      inizio: s.ora,
+      minuti: s.minuti ?? 30,
+      modo: s.fonte === "CALENDARIO" ? "ONSITE" : "REMOTO",
+      attivitaSvolta: s.titolo,
+      attivitaIds: [s.id],
+    });
+  };
+
+  const salva = () =>
+    startSave(async () => {
+      const r = await salvaGiornata(giorno, items.map(({ key, stato, ...x }) => x));
+      if (r.ok) {
+        setDirty(false);
+        setMsg({ t: "Giornata salvata" });
+        router.refresh();
+      } else setMsg({ t: r.errore, err: true });
+    });
+
+  const sincronizza = async () => {
+    setSincro(true);
+    try {
+      const res = await fetch("/api/sync", { method: "POST" });
+      const j = await res.json();
+      setMsg(res.ok ? { t: j.saltato ? `Sincronizzazione saltata: ${j.saltato}` : `Aggiornati ${j.attivita} elementi da Microsoft 365` } : { t: j.errore, err: true });
+      router.refresh();
+    } finally {
+      setSincro(false);
+    }
+  };
+
+  const visibili = suggerimenti.filter((s) => mostraIgnorate || !s.ignorata);
+  const dataLunga = new Date(giorno + "T12:00").toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+
+  return (
+    <>
+      <h2 className="h2">Inserimento giornata</h2>
+      <div className="row" style={{ marginBottom: 10 }}>
+        <div className="dnav" style={{ flex: 1 }}>
+          <button className="ib" onClick={() => vai(addDays(giorno, -1))} aria-label="Giorno precedente">‹</button>
+          <span className="lab" style={{ textTransform: "capitalize" }}>{dataLunga}</span>
+          <button className="ib" onClick={() => dataRef.current?.showPicker()} aria-label="Scegli data">📅</button>
+          <input ref={dataRef} type="date" className="nascosto" value={giorno} tabIndex={-1} aria-hidden
+            onChange={(e) => e.target.value && vai(e.target.value)} />
+          <button className="ib" onClick={() => vai(addDays(giorno, 1))} aria-label="Giorno successivo">›</button>
+        </div>
+        {giorno !== todayKey() && <button className="btn sm" onClick={() => vai(todayKey())}>Oggi</button>}
+      </div>
+
+      <div className="giorno">
+        <section>
+          <p className="totale">
+            {items.length ? <>Totale: <b>{durata(totale)}</b> in {items.length} interventi</> : "Nessun intervento: aggiungine uno o parti da un suggerimento."}
+          </p>
+          <datalist id="dl-clienti">{clienti.map((c) => <option key={c.nome} value={c.nome} />)}</datalist>
+          <datalist id="dl-cat">{categorie.map((c) => <option key={c} value={c} />)}</datalist>
+          <div className="list">
+            {items.map((it, i) => (
+              <Card key={it.key} n={i + 1} it={it} cliente={perNome.get(it.cliente.trim())} set={(p) => set(it.key, p)}
+                elimina={() => { setItems((xs) => xs.filter((x) => x.key !== it.key)); setDirty(true); }} />
+            ))}
+          </div>
+          <div className="row" style={{ marginTop: 12 }}>
+            <button className="btn" onClick={() => aggiungi(vuoto())}>＋ Nuovo intervento</button>
+            {items.length > 0 && (
+              <button className="btn" onClick={() => {
+                const u = items[items.length - 1];
+                const fine = u.inizio ? endTime(u.inizio, u.minuti) : "";
+                aggiungi({ ...vuoto(), cliente: u.cliente, modo: u.modo, sede: u.sede, categoria: u.categoria, tipo: u.tipo, progetto: u.progetto, inizio: fine });
+              }}>＋ Stesso cliente</button>
+            )}
+          </div>
+        </section>
+
+        <aside className="sugg card" aria-label="Suggerimenti">
+          <div className="row" style={{ justifyContent: "space-between" }}>
+            <h3>Suggerimenti</h3>
+            <button className="btn sm" onClick={sincronizza} disabled={sincro}>{sincro ? "Aggiorno…" : "↻ Aggiorna"}</button>
+          </div>
+          <p className="small mut" style={{ margin: "0 0 6px" }}>
+            Mail, appuntamenti e messaggi di questa giornata.
+            {props.ultimoSync && <> Ultimo aggiornamento {props.ultimoSync}.</>}
+          </p>
+          {props.erroreSync && <p className="small err">Errore sincronizzazione: {props.erroreSync}</p>}
+          {visibili.length === 0 && <p className="small mut">Nessuna attività trovata per questo giorno.</p>}
+          {visibili.map((s) => {
+            const usato = s.usato || usatiOra.has(s.id);
+            const [ic, lab] = FONTE[s.fonte];
+            return (
+              <div key={s.id} className={"sg" + (usato || s.ignorata ? " usato" : "")}>
+                <span className="ico" title={lab} aria-label={lab}>{ic}</span>
+                <div>
+                  <div className="t">{s.titolo}</div>
+                  <div className="m">
+                    {s.ora}{s.oraFine ? `–${s.oraFine}` : ""} · {lab}
+                    {s.cliente ? <> · <b>{s.cliente}</b></> : s.controparte ? ` · ${s.controparte}` : ""}
+                  </div>
+                  {s.anteprima && <div className="m">{s.anteprima.slice(0, 140)}</div>}
+                  <div className="a">
+                    {usato ? <span className="tag ok">Registrato</span> : (
+                      <button className="btn sm pri" onClick={() => daSuggerimento(s)}>＋ Aggiungi</button>
+                    )}
+                    {!usato && (
+                      <button className="btn sm" onClick={() => ignoraAttivita(s.id, !s.ignorata)}>{s.ignorata ? "Ripristina" : "Ignora"}</button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+          {suggerimenti.some((s) => s.ignorata) && (
+            <button className="btn sm" style={{ marginTop: 8 }} onClick={() => setMostraIgnorate((v) => !v)}>
+              {mostraIgnorate ? "Nascondi ignorate" : "Mostra ignorate"}
+            </button>
+          )}
+        </aside>
+      </div>
+
+      <div className="savebar">
+        <div className="wrap">
+          <span className={"st" + (dirty ? " dirty" : "") + (msg?.err ? " err" : "")}>
+            {msg?.t ?? (dirty ? "Modifiche non salvate" : items.length ? "Giornata salvata" : "")}
+          </span>
+          <button className="btn pri" onClick={salva} disabled={salvando || !dirty}>{salvando ? "Salvo…" : "Salva giornata"}</button>
+        </div>
+      </div>
+    </>
+  );
+}
+
+function Card({ n, it, cliente, set, elimina }: {
+  n: number; it: Item; cliente?: Cliente; set: (p: Partial<Item>) => void; elimina: () => void;
+}) {
+  const bloccato = it.stato === "INVIATO" || it.stato === "CHIUSO";
+  const id = `iv-${it.key}`;
+  const durate = DURATE.includes(it.minuti) ? DURATE : [...DURATE, it.minuti].sort((a, b) => a - b);
+  return (
+    <article className="iv">
+      <div>
+        <div className="num">{n}</div>
+        {!bloccato && <button className="ib del" onClick={elimina} title="Elimina intervento" aria-label={`Elimina intervento ${n}`}>🗑</button>}
+      </div>
+      <fieldset className="body" disabled={bloccato} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+        {bloccato && <span className={"tag " + (it.stato === "INVIATO" ? "ok" : "")}>{it.stato === "INVIATO" ? "Rapportino inviato" : "Chiuso"}: non modificabile</span>}
+        <label className="f">Cliente
+          <input className="in" list="dl-clienti" value={it.cliente} onChange={(e) => set({ cliente: e.target.value })} placeholder="Nome cliente" />
+        </label>
+        <div className="grid2">
+          <label className="f">Inizio
+            <input className="in" type="time" value={it.inizio} onChange={(e) => set({ inizio: e.target.value })} />
+          </label>
+          <label className="f">Durata
+            <select className="in" value={it.minuti} onChange={(e) => set({ minuti: Number(e.target.value) })}>
+              {durate.map((m) => <option key={m} value={m}>{durata(m)}</option>)}
+            </select>
+          </label>
+        </div>
+        {isHHMM(it.inizio) && <span className="small mut">Dalle {it.inizio} alle {endTime(it.inizio, it.minuti)}</span>}
+        <div className="row">
+          <div className="seg" role="group" aria-label={`Modalità intervento ${n}`}>
+            <button type="button" aria-pressed={it.modo === "ONSITE"} onClick={() => set({ modo: "ONSITE" })}>📍 Onsite</button>
+            <button type="button" aria-pressed={it.modo === "REMOTO"} onClick={() => set({ modo: "REMOTO" })}>🖥 Remoto</button>
+          </div>
+          <div className="seg" role="group" aria-label={`Tipo intervento ${n}`}>
+            <button type="button" aria-pressed={it.tipo === "STANDARD"} onClick={() => set({ tipo: "STANDARD" })}>🔧 Standard</button>
+            <button type="button" aria-pressed={it.tipo === "PROGETTO"} onClick={() => set({ tipo: "PROGETTO" })}>💼 Progetto</button>
+          </div>
+        </div>
+        {it.tipo === "PROGETTO" && (
+          <label className="f">Progetto
+            <input className="in" list={`${id}-pj`} value={it.progetto} onChange={(e) => set({ progetto: e.target.value })} placeholder="Es. Migrazione Office 365" />
+            <datalist id={`${id}-pj`}>{cliente?.progetti.map((p) => <option key={p} value={p} />)}</datalist>
+          </label>
+        )}
+        <label className="f">Attività svolta
+          <textarea className="in" value={it.attivitaSvolta} onChange={(e) => set({ attivitaSvolta: e.target.value })} placeholder="Descrivi l'intervento" />
+        </label>
+        <div className="grid2">
+          <label className="f">Sede
+            <input className="in" list={`${id}-sd`} value={it.sede} onChange={(e) => set({ sede: e.target.value })} placeholder="Es. Milano" />
+            <datalist id={`${id}-sd`}>{cliente?.sedi.map((s) => <option key={s} value={s} />)}</datalist>
+          </label>
+          <label className="f">Categoria
+            <input className="in" list="dl-cat" value={it.categoria} onChange={(e) => set({ categoria: e.target.value })} placeholder="Es. RETE" />
+          </label>
+        </div>
+        {it.attivitaIds.length > 0 && <span className="small mut">Collegato a {it.attivitaIds.length} suggeriment{it.attivitaIds.length > 1 ? "i" : "o"}</span>}
+      </fieldset>
+    </article>
+  );
+}
