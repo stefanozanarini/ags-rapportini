@@ -11,9 +11,8 @@ export async function GET(req: NextRequest) {
   const start = q.get("start")?.slice(0, 10), end = q.get("end")?.slice(0, 10);
   if (!isDayKey(start) || !isDayKey(end)) return NextResponse.json({ errore: "Intervallo non valido" }, { status: 400 });
 
-  // Gli admin possono vedere tutti i tecnici o uno specifico
-  const tecnico = q.get("tecnico");
-  const userId = s.user.ruolo === "ADMIN" ? (tecnico || undefined) : s.user.id;
+  // Tutti vedono gli interventi di tutti (tecnico vuoto) o di un tecnico; si modificano solo i propri
+  const userId = q.get("tecnico") || undefined;
 
   const righe = await prisma.intervento.findMany({
     where: { userId, data: { gte: dbDate(start), lt: dbDate(end) } },
@@ -34,6 +33,7 @@ export async function GET(req: NextRequest) {
       sede: r.sede?.nome ?? null,
       attivita: r.attivitaSvolta,
       stato: r.stato,
+      mio: r.userId === s.user.id,
     })),
   );
 }

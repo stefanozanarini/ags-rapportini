@@ -22,7 +22,8 @@ Software web (PC + mobile) per AGS MEDIA srl: gestione chiamate, rapportini di i
 - Auth.js v5 (`src/auth.ts`): login Microsoft Entra ID con scope Graph; login di sviluppo con `AUTH_DEV_LOGIN=true`.
 - `src/lib/sync-m365.ts`: legge mail inbox/inviate e calendari (anche condivisi) → tabella `Attivita` (suggerimenti). Usato dal worker (`worker/index.ts`) e da `POST /api/sync`.
 - `src/lib/match.ts`: cliente riconosciuto da dominio email / telefono.
-- Pagine in `src/app/(app)/`: giornata, calendario (FullCalendar), storico, rapportini, impostazioni. CSS unico in `src/app/globals.css` con i token del prototipo.
+- Pagine in `src/app/(app)/`: giornata, calendario (FullCalendar), storico, rapportini, report (per cliente), clienti (solo admin), impostazioni.
+- Visibilità: tutti i tecnici vedono gli interventi di tutti (calendario e storico hanno il filtro tecnico, di default i propri; il report cliente li mostra tutti), ma modificano/spostano/eliminano solo i propri non ancora inviati (controllo lato server con `userId`); in calendario quelli altrui sono tratteggiati e in sola lettura. I clienti li crea solo l'admin; nella giornata si scelgono da elenco.
 - Container con `TZ=Europe/Rome`; giorni come stringhe `YYYY-MM-DD` (helper in `src/lib/date.ts`).
 - Comandi: tutto via Docker (Node 22 in container; l'host ha Node 18). Typecheck: `docker run --rm -v "$PWD":/app -w /app node:22-bookworm-slim npx tsc --noEmit`.
 
@@ -31,7 +32,7 @@ Software web (PC + mobile) per AGS MEDIA srl: gestione chiamate, rapportini di i
 - Rapportini: invio al cliente con firma su canvas, PDF, "Invia senza firma" (ora c'è solo "Chiudi senza firma").
 - Gestione chiamate (modello `Chiamata` già nello schema, manca la UI).
 - Fonti WhatsApp/SMS/telefonate (fonti già previste nell'enum `Fonte`).
-- Report per cliente/tecnico/periodo.
+- Report per tecnico/periodo (il report per cliente c'è: `src/app/(app)/report`).
 
 ## Integrazioni: note di fattibilità
 

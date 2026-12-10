@@ -81,7 +81,9 @@ label.f { display: grid; gap: 4px; font-size: 14px; font-weight: 600; color: var
 /* ---- Navigazione giorno ---- */
 .dnav { display: flex; align-items: center; gap: 2px; border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 3px; max-width: 460px; }
 .dnav .lab { flex: 1; text-align: center; font-weight: 700; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.dnav { position: relative; }
+/* min-width 0: la data lunga si accorcia con i puntini invece di allargare la pagina su mobile */
+.dnav { position: relative; min-width: 0; }
+.dnav .lab { min-width: 0; }
 .nascosto { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; right: 50px; bottom: 0; }
 
 /* ---- Giornata: due colonne su desktop (interventi | suggerimenti) ---- */
@@ -141,6 +143,9 @@ label.f { display: grid; gap: 4px; font-size: 14px; font-weight: 600; color: var
 .cmenu .tit { padding: 6px 10px 4px; font-size: 13px; color: var(--mut); text-transform: capitalize; }
 .cmenu button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 9px 10px; border-radius: 8px; font-weight: 600; font-size: 15px; }
 .cmenu button:hover, .cmenu button:focus-visible { background: var(--tint); outline: none; }
+.cmenu { max-width: min(300px, calc(100vw - 16px)); }
+.cmenu .dett { display: grid; gap: 4px; padding: 6px 10px 8px; border-bottom: 1px solid var(--line); margin-bottom: 4px; overflow-wrap: anywhere; }
+.calwrap .fc .altrui { background-image: repeating-linear-gradient(135deg, rgb(255 255 255 / .22) 0 6px, transparent 6px 12px); opacity: .85; }
 
 /* ---- Report cliente ---- */
 .report { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 16px; display: grid; gap: 12px; }
