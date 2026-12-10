@@ -7,7 +7,7 @@ import timeGridPlugin from "@fullcalendar/timegrid";
 import listPlugin from "@fullcalendar/list";
 import interactionPlugin from "@fullcalendar/interaction";
 import itLocale from "@fullcalendar/core/locales/it";
-import type { EventChangeArg, EventInput, EventSourceFuncArg } from "@fullcalendar/core";
+import type { DateSelectArg, EventChangeArg, EventInput, EventSourceFuncArg } from "@fullcalendar/core";
 import { dayKey, durata, endTime, hhmm } from "@/lib/date";
 import {
   eliminaPromemoria, incollaIntervento, salvaPromemoria, spostaIntervento, spostaPromemoria, type PromemoriaInput,
@@ -30,7 +30,11 @@ const VISTE = ["dayGridMonth", "settimanaLavorativa", "timeGridWeek", "timeGridD
 const KEY_VISTA = "cal-vista";
 const MIN_SLOT = 15;
 
-type Menu = { x: number; y: number; giorno: string; ora: string | null; evento: Riga | null; prom: Prom | null };
+// minuti: durata dell'intervallo selezionato trascinando col mouse (null = clic destro su un punto)
+type Menu = { x: number; y: number; giorno: string; ora: string | null; minuti: number | null; evento: Riga | null; prom: Prom | null };
+
+/** " 10:00–11:30" per un intervallo selezionato, " alle 10:00" per un punto, "" senza orario. */
+const quando = (m: Menu) => (!m.ora ? "" : m.minuti ? ` ${m.ora}–${endTime(m.ora, m.minuti)}` : ` alle ${m.ora}`);
 const DURATE = [15, 30, 45, 60, 90, 120, 180, 240, 480];
 const promDi = (props: object) => (props as { prom?: Prom }).prom;
 
@@ -90,6 +94,8 @@ export default function Calendario({ io, tecnici }: { io: string; tecnici: { id:
     };
   }, [menu]);
 
+  useEffect(() => { if (!menu) ref.current?.getApi().unselect(); }, [menu]);
+
   const apriMenu = (e: React.MouseEvent) => {
     const p = puntoCalendario(e.clientX, e.clientY);
     if (!p) return;
@@ -103,7 +109,17 @@ export default function Calendario({ io, tecnici }: { io: string; tecnici: { id:
     if (evento) seleziona(evento);
     if (prom) seleziona(null, prom);
     // Tiene il menu dentro la finestra
-    setMenu({ x: Math.min(e.clientX, innerWidth - 250), y: Math.min(e.clientY, innerHeight - 180), ...p, evento, prom });
+    setMenu({ x: Math.min(e.clientX, innerWidth - 250), y: Math.min(e.clientY, innerHeight - 180), ...p, minuti: null, evento, prom });
+  };
+
+  /** Intervallo selezionato trascinando: menu per creare intervento o promemoria di quella durata. */
+  const selezione = (a: DateSelectArg) => {
+    const x = a.jsEvent?.clientX ?? innerWidth / 2, y = a.jsEvent?.clientY ?? innerHeight / 2;
+    const minuti = a.allDay ? null : Math.round((a.end.getTime() - a.start.getTime()) / 60_000);
+    setMenu({
+      x: Math.min(x, innerWidth - 250), y: Math.min(y, innerHeight - 180),
+      giorno: dayKey(a.start), ora: a.allDay ? null : hhmm(a.start), minuti, evento: null, prom: null,
+    });
   };
 
   const seleziona = (r: Riga | null, p: Prom | null = null) => { setSel(r); setSelProm(p); };
@@ -155,6 +171,7 @@ export default function Calendario({ io, tecnici }: { io: string; tecnici: { id:
 
   const nuovo = (m: Menu) => {
     const q = new URLSearchParams({ d: m.giorno, nuovo: m.ora ?? "" });
+    if (m.minuti) q.set("min", String(m.minuti));
     router.push(`/giornata?${q}`);
   };
 
@@ -237,6 +254,12 @@ export default function Calendario({ io, tecnici }: { io: string; tecnici: { id:
           events={eventi}
           datesSet={(a) => { try { sessionStorage.setItem(KEY_VISTA, a.view.type); } catch {} }}
           dateClick={(a) => router.push(`/giornata?d=${a.dateStr.slice(0, 10)}`)}
+          // Tenendo premuto e trascinando si seleziona un intervallo nello stesso giorno
+          selectable
+          selectMirror
+          selectMinDistance={5}
+          selectAllow={(s) => s.allDay ? s.end.getTime() - s.start.getTime() <= 86_400_000 : dayKey(s.start) === dayKey(new Date(s.end.getTime() - 1))}
+          select={selezione}
           eventClick={(a) => {
             const p = promDi(a.event.extendedProps);
             if (p) seleziona(null, p);
@@ -263,13 +286,13 @@ export default function Calendario({ io, tecnici }: { io: string; tecnici: { id:
         <div ref={menuRef} className="cmenu" role="menu" style={{ left: menu.x, top: menu.y }}>
           <div className="tit">
             {new Date(menu.giorno + "T12:00").toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long" })}
-            {menu.ora && ` · ${menu.ora}`}
+            {menu.ora && ` ·${quando(menu)}`}
           </div>
           <button role="menuitem" onClick={() => nuovo(menu)}>
-            ＋ Nuovo intervento{menu.ora ? ` alle ${menu.ora}` : ""}
+            ＋ Nuovo intervento{quando(menu)}
           </button>
-          <button role="menuitem" onClick={() => { setDlg({ giorno: menu.giorno, inizio: menu.ora, minuti: 30, titolo: "", note: "" }); setMenu(null); }}>
-            🔔 Nuovo promemoria{menu.ora ? ` alle ${menu.ora}` : ""}
+          <button role="menuitem" onClick={() => { setDlg({ giorno: menu.giorno, inizio: menu.ora, minuti: menu.minuti ?? 30, titolo: "", note: "" }); setMenu(null); }}>
+            🔔 Nuovo promemoria{quando(menu)}
           </button>
           {menu.prom?.mio && (
             <button role="menuitem" onClick={() => { setDlg(menu.prom); setMenu(null); }}>✏️ Modifica promemoria</button>

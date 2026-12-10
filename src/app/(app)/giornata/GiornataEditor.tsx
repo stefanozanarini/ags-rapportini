@@ -67,10 +67,12 @@ export default function GiornataEditor(props: {
   evidenzia?: string;
   /** Arrivando dal calendario: aggiunge un intervento vuoto ("" = senza orario). */
   nuovo?: string;
+  /** Durata dell'intervallo selezionato nel calendario. */
+  nuovoMinuti?: number;
 }) {
   const { giorno, suggerimenti, clienti, categorie } = props;
   const router = useRouter();
-  const [primo] = useState(() => (props.nuovo !== undefined ? { ...vuoto(), inizio: props.nuovo } : null));
+  const [primo] = useState(() => (props.nuovo !== undefined ? { ...vuoto(), inizio: props.nuovo, minuti: props.nuovoMinuti ?? 60 } : null));
   const [items, setItems] = useState<Item[]>(() => (primo ? [...props.iniziali, primo] : props.iniziali));
   // Interventi con modifiche non salvate (per chiave)
   const [modificati, setModificati] = useState<Set<string>>(() => new Set(primo ? [primo.key] : []));
