@@ -1,6 +1,6 @@
 "use server";
 import { revalidatePath } from "next/cache";
-import type { Modo, TipoIntervento } from "@prisma/client";
+import type { Modo, Prisma, TipoIntervento } from "@prisma/client";
 import { requireUser } from "@/auth";
 import { prisma } from "@/lib/db";
 import { dbDate, isDayKey, isHHMM } from "@/lib/date";
@@ -19,21 +19,86 @@ export type ItemInput = {
   attivitaIds: string[];
 };
 
-type Esito = { ok: true } | { ok: false; errore: string };
+type Esito = { ok: false; errore: string };
 
-export async function salvaGiornata(giorno: string, items: ItemInput[]): Promise<Esito> {
+function valida(it: ItemInput): string | null {
+  if (!it.cliente.trim()) return "indica il cliente";
+  if (!(it.minuti > 0 && it.minuti <= 24 * 60)) return "durata non valida";
+  if (it.inizio && !isHHMM(it.inizio)) return "ora di inizio non valida";
+  if (it.tipo === "PROGETTO" && !it.progetto.trim()) return "indica il progetto";
+  return null;
+}
+
+/** Nomi dei clienti in `items` che non sono in anagrafica (i clienti li crea solo un amministratore). */
+async function clientiSconosciuti(items: ItemInput[]) {
+  const nomi = [...new Set(items.map((it) => it.cliente.trim()).filter(Boolean))];
+  const noti = await prisma.cliente.findMany({ where: { nome: { in: nomi } }, select: { nome: true } });
+  return nomi.filter((n) => !noti.some((c) => c.nome === n));
+}
+
+/** Crea o aggiorna un intervento (solo se ancora da inviare) e collega i suggerimenti usati. */
+async function scrivi(tx: Prisma.TransactionClient, userId: string, data: Date, it: ItemInput, ordine: number, esiste: boolean) {
+  const cliente = await tx.cliente.findUniqueOrThrow({ where: { nome: it.cliente.trim() } });
+  const sede = it.sede.trim()
+    ? await tx.sede.upsert({
+        where: { clienteId_nome: { clienteId: cliente.id, nome: it.sede.trim() } },
+        update: {},
+        create: { clienteId: cliente.id, nome: it.sede.trim() },
+      })
+    : null;
+  const progetto = it.tipo === "PROGETTO"
+    ? await tx.progetto.upsert({
+        where: { clienteId_nome: { clienteId: cliente.id, nome: it.progetto.trim() } },
+        update: {},
+        create: { clienteId: cliente.id, nome: it.progetto.trim() },
+      })
+    : null;
+  const categoria = it.categoria.trim()
+    ? await tx.categoria.upsert({ where: { nome: it.categoria.trim() }, update: {}, create: { nome: it.categoria.trim() } })
+    : null;
+
+  const campi = {
+    clienteId: cliente.id,
+    inizio: it.inizio || null,
+    minuti: Math.round(it.minuti),
+    modo: it.modo === "REMOTO" ? "REMOTO" : "ONSITE",
+    tipo: it.tipo === "PROGETTO" ? "PROGETTO" : "STANDARD",
+    progettoId: progetto?.id ?? null,
+    sedeId: sede?.id ?? null,
+    categoriaId: categoria?.id ?? null,
+    attivitaSvolta: it.attivitaSvolta.trim(),
+    ordine,
+  } as const;
+
+  const salvato = esiste && it.id
+    ? await tx.intervento.update({ where: { id: it.id }, data: campi })
+    : await tx.intervento.create({ data: { ...campi, userId, data } });
+
+  if (it.attivitaIds.length) {
+    await tx.attivita.updateMany({
+      where: { id: { in: it.attivitaIds }, userId },
+      data: { interventoId: salvato.id, ignorata: false },
+    });
+  }
+  return salvato.id;
+}
+
+/** Salva tutta la giornata; restituisce gli id allineati a `items` (null per le schede vuote, scartate). */
+export async function salvaGiornata(giorno: string, items: ItemInput[]): Promise<{ ok: true; ids: (string | null)[] } | Esito> {
   const user = await requireUser();
   if (!isDayKey(giorno)) return { ok: false, errore: "Data non valida" };
 
-  const righe = items.filter((it) => it.cliente.trim());
+  // Le schede lasciate completamente vuote si ignorano; quelle compilate senza cliente danno errore
+  const righe = items.filter((it) => it.cliente.trim() || it.attivitaSvolta.trim());
   for (const [i, it] of righe.entries()) {
-    if (!(it.minuti > 0 && it.minuti <= 24 * 60)) return { ok: false, errore: `Intervento ${i + 1}: durata non valida` };
-    if (it.inizio && !isHHMM(it.inizio)) return { ok: false, errore: `Intervento ${i + 1}: ora di inizio non valida` };
-    if (it.tipo === "PROGETTO" && !it.progetto.trim()) return { ok: false, errore: `Intervento ${i + 1}: indica il progetto` };
+    const e = valida(it);
+    if (e) return { ok: false, errore: `Intervento ${i + 1}: ${e}` };
   }
+  const ignoti = await clientiSconosciuti(righe);
+  if (ignoti.length) return { ok: false, errore: `Cliente non in elenco: ${ignoti.join(", ")}` };
 
   const data = dbDate(giorno);
-  await prisma.$transaction(async (tx) => {
+  const salvati = await prisma.$transaction(async (tx) => {
     const esistenti = await tx.intervento.findMany({ where: { userId: user.id, data } });
     const bloccati = new Set(esistenti.filter((e) => e.stato !== "DA_INVIARE").map((e) => e.id));
     const tenuti = new Set(righe.map((r) => r.id).filter(Boolean));
@@ -43,57 +108,47 @@ export async function salvaGiornata(giorno: string, items: ItemInput[]): Promise
       where: { userId: user.id, data, stato: "DA_INVIARE", id: { notIn: [...tenuti] as string[] } },
     });
 
+    const ids = new Map<ItemInput, string>();
     for (const [ordine, it] of righe.entries()) {
       if (it.id && bloccati.has(it.id)) {
         await tx.intervento.update({ where: { id: it.id }, data: { ordine } });
+        ids.set(it, it.id);
         continue;
       }
-      const nomeCliente = it.cliente.trim();
-      const cliente = await tx.cliente.upsert({ where: { nome: nomeCliente }, update: {}, create: { nome: nomeCliente } });
-      const sede = it.sede.trim()
-        ? await tx.sede.upsert({
-            where: { clienteId_nome: { clienteId: cliente.id, nome: it.sede.trim() } },
-            update: {},
-            create: { clienteId: cliente.id, nome: it.sede.trim() },
-          })
-        : null;
-      const progetto = it.tipo === "PROGETTO"
-        ? await tx.progetto.upsert({
-            where: { clienteId_nome: { clienteId: cliente.id, nome: it.progetto.trim() } },
-            update: {},
-            create: { clienteId: cliente.id, nome: it.progetto.trim() },
-          })
-        : null;
-      const categoria = it.categoria.trim()
-        ? await tx.categoria.upsert({ where: { nome: it.categoria.trim() }, update: {}, create: { nome: it.categoria.trim() } })
-        : null;
-
-      const campi = {
-        clienteId: cliente.id,
-        inizio: it.inizio || null,
-        minuti: Math.round(it.minuti),
-        modo: it.modo === "REMOTO" ? "REMOTO" : "ONSITE",
-        tipo: it.tipo === "PROGETTO" ? "PROGETTO" : "STANDARD",
-        progettoId: progetto?.id ?? null,
-        sedeId: sede?.id ?? null,
-        categoriaId: categoria?.id ?? null,
-        attivitaSvolta: it.attivitaSvolta.trim(),
-        ordine,
-      } as const;
-
-      const salvato = it.id && esistenti.some((e) => e.id === it.id)
-        ? await tx.intervento.update({ where: { id: it.id }, data: campi })
-        : await tx.intervento.create({ data: { ...campi, userId: user.id, data } });
-
-      if (it.attivitaIds.length) {
-        await tx.attivita.updateMany({
-          where: { id: { in: it.attivitaIds }, userId: user.id },
-          data: { interventoId: salvato.id, ignorata: false },
-        });
-      }
+      ids.set(it, await scrivi(tx, user.id, data, it, ordine, esistenti.some((e) => e.id === it.id)));
     }
+    return ids;
   });
 
+  revalidatePath("/giornata");
+  return { ok: true, ids: items.map((it) => salvati.get(it) ?? null) };
+}
+
+/** Salva un solo intervento della giornata senza toccare gli altri. */
+export async function salvaIntervento(giorno: string, it: ItemInput, ordine: number): Promise<{ ok: true; id: string } | Esito> {
+  const user = await requireUser();
+  if (!isDayKey(giorno)) return { ok: false, errore: "Data non valida" };
+  const e = valida(it);
+  if (e) return { ok: false, errore: e[0].toUpperCase() + e.slice(1) };
+  if ((await clientiSconosciuti([it])).length) return { ok: false, errore: "Cliente non in elenco" };
+
+  const data = dbDate(giorno);
+  const esito = await prisma.$transaction(async (tx) => {
+    const esistente = it.id ? await tx.intervento.findFirst({ where: { id: it.id, userId: user.id, data } }) : null;
+    if (esistente && esistente.stato !== "DA_INVIARE") return null;
+    return scrivi(tx, user.id, data, it, ordine, !!esistente);
+  });
+  if (!esito) return { ok: false, errore: "Il rapportino è già stato inviato: intervento non modificabile" };
+
+  revalidatePath("/giornata");
+  return { ok: true, id: esito };
+}
+
+/** Elimina un intervento salvato, se non ancora inviato. */
+export async function eliminaIntervento(id: string): Promise<{ ok: true } | Esito> {
+  const user = await requireUser();
+  const r = await prisma.intervento.deleteMany({ where: { id, userId: user.id, stato: "DA_INVIARE" } });
+  if (!r.count) return { ok: false, errore: "Intervento non trovato o già inviato" };
   revalidatePath("/giornata");
   return { ok: true };
 }

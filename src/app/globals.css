@@ -42,11 +42,12 @@ button { cursor: pointer; }
 .top .chi { font-size: 14px; opacity: .9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 40vw; }
 .ib { display: inline-grid; place-items: center; width: 44px; height: 44px; border: 0; background: none; border-radius: 12px; color: inherit; flex: none; text-decoration: none; }
 .ib:hover { background: color-mix(in srgb, currentColor 12%, transparent); }
-.tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; background: var(--bg); border-radius: 18px 18px 0 0; padding: 8px 8px 4px; margin-top: 10px; }
+.tabs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; background: var(--bg); border-radius: 18px 18px 0 0; padding: 8px 8px 4px; margin-top: 10px; }
 .tabs a { display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; border-radius: 12px; color: var(--ink); text-decoration: none; font-weight: 600; font-size: 15px; background: var(--tint); }
 .tabs a[aria-current="page"] { background: var(--blue); color: #fff; }
 @media (max-width: 520px) {
-  .tabs a { font-size: 13px; gap: 4px; flex-direction: column; min-height: 52px; }
+  .tabs { grid-auto-columns: minmax(64px, 1fr); overflow-x: auto; scrollbar-width: none; }
+  .tabs a { font-size: 12px; gap: 2px; flex-direction: column; min-height: 52px; }
   .top .chi { display: none; }
 }
 
@@ -129,3 +130,34 @@ label.f { display: grid; gap: 4px; font-size: 14px; font-weight: 600; color: var
 
 /* ---- Login ---- */
 .login { max-width: 420px; margin: 10vh auto; text-align: center; display: grid; gap: 14px; }
+
+/* ---- Salvataggio del singolo intervento ---- */
+.iv.mod { border-color: color-mix(in srgb, var(--warn) 55%, var(--line)); }
+.ivfoot { display: flex; align-items: center; justify-content: flex-end; gap: 10px; border-top: 1px solid var(--line); padding-top: 10px; }
+.ivfoot .dirty { color: var(--warn); font-weight: 600; }
+
+/* ---- Menu contestuale del calendario ---- */
+.cmenu { position: fixed; z-index: 20; min-width: 230px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 4px; box-shadow: 0 8px 24px rgb(0 0 0 / .18); }
+.cmenu .tit { padding: 6px 10px 4px; font-size: 13px; color: var(--mut); text-transform: capitalize; }
+.cmenu button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 9px 10px; border-radius: 8px; font-weight: 600; font-size: 15px; }
+.cmenu button:hover, .cmenu button:focus-visible { background: var(--tint); outline: none; }
+
+/* ---- Report cliente ---- */
+.report { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 16px; display: grid; gap: 12px; }
+.kpi { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
+.kpi div { background: var(--tint); border-radius: 12px; padding: 10px 12px; display: grid; }
+.kpi b { font-size: 22px; }
+.kpi span { font-size: 13px; color: var(--mut); }
+.rtab { overflow-x: auto; }
+.rtab table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.rtab th { text-align: left; font-size: 13px; color: var(--mut); border-bottom: 2px solid var(--line); padding: 6px 8px; white-space: nowrap; }
+.rtab td { border-bottom: 1px solid var(--line); padding: 8px; vertical-align: top; }
+.rtab td:nth-child(-n+3) { white-space: nowrap; }
+@media print {
+  :root { color-scheme: light; }
+  body { background: #fff; }
+  .top, .noprint { display: none !important; }
+  main { padding: 0; }
+  .report { border: 0; padding: 0; }
+  .rtab tr { break-inside: avoid; }
+}

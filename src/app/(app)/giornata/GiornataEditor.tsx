@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { Fonte, Modo, StatoRapportino, TipoIntervento } from "@prisma/client";
 import { addDays, durata, endTime, isHHMM, todayKey } from "@/lib/date";
-import { ignoraAttivita, salvaGiornata } from "./actions";
+import { eliminaIntervento, ignoraAttivita, salvaGiornata, salvaIntervento, type ItemInput } from "./actions";
 
 export type Item = {
   key: string;
@@ -52,6 +52,7 @@ const vuoto = (): Item => ({
   key: nuovoKey(), cliente: "", inizio: "", minuti: 60, modo: "ONSITE", tipo: "STANDARD",
   progetto: "", sede: "", categoria: "", attivitaSvolta: "", attivitaIds: [],
 });
+const perServer = ({ key, stato, ...x }: Item): ItemInput => x;
 
 export default function GiornataEditor(props: {
   giorno: string;
@@ -61,11 +62,17 @@ export default function GiornataEditor(props: {
   categorie: string[];
   ultimoSync: string | null;
   erroreSync: string | null;
+  admin: boolean;
+  /** Arrivando dal calendario: aggiunge un intervento vuoto ("" = senza orario). */
+  nuovo?: string;
 }) {
   const { giorno, suggerimenti, clienti, categorie } = props;
   const router = useRouter();
-  const [items, setItems] = useState<Item[]>(props.iniziali);
-  const [dirty, setDirty] = useState(false);
+  const [primo] = useState(() => (props.nuovo !== undefined ? { ...vuoto(), inizio: props.nuovo } : null));
+  const [items, setItems] = useState<Item[]>(() => (primo ? [...props.iniziali, primo] : props.iniziali));
+  // Interventi con modifiche non salvate (per chiave)
+  const [modificati, setModificati] = useState<Set<string>>(() => new Set(primo ? [primo.key] : []));
+  const dirty = modificati.size > 0;
   const [msg, setMsg] = useState<{ t: string; err?: boolean } | null>(null);
   const [salvando, startSave] = useTransition();
   const [sincro, setSincro] = useState(false);
@@ -75,6 +82,11 @@ export default function GiornataEditor(props: {
   const perNome = useMemo(() => new Map(clienti.map((c) => [c.nome, c])), [clienti]);
   const totale = items.reduce((s, x) => s + (x.cliente.trim() ? x.minuti : 0), 0);
   const usatiOra = new Set(items.flatMap((i) => i.attivitaIds));
+
+  useEffect(() => {
+    // Toglie ?nuovo= dall'indirizzo: ricaricando la pagina non va riaggiunto
+    if (primo) history.replaceState(null, "", `/giornata?d=${giorno}`);
+  }, [primo, giorno]);
 
   useEffect(() => {
     if (!dirty) return;
@@ -90,13 +102,26 @@ export default function GiornataEditor(props: {
 
   const set = (key: string, patch: Partial<Item>) => {
     setItems((xs) => xs.map((x) => (x.key === key ? { ...x, ...patch } : x)));
-    setDirty(true);
+    setModificati((m) => new Set(m).add(key));
     setMsg(null);
   };
 
+  const pulito = (key: string) => setModificati((m) => { const n = new Set(m); n.delete(key); return n; });
+
   const aggiungi = (it: Item) => {
     setItems((xs) => [...xs, it]);
-    setDirty(true);
+    setModificati((m) => new Set(m).add(it.key));
+  };
+
+  const elimina = async (it: Item, n: number) => {
+    if (it.id) {
+      if (!confirm(`Eliminare l'intervento ${n}${it.cliente ? ` (${it.cliente})` : ""}?`)) return;
+      const r = await eliminaIntervento(it.id);
+      if (!r.ok) return setMsg({ t: r.errore, err: true });
+      router.refresh();
+    }
+    setItems((xs) => xs.filter((x) => x.key !== it.key));
+    pulito(it.key);
   };
 
   const daSuggerimento = (s: Suggerimento) => {
@@ -122,12 +147,28 @@ export default function GiornataEditor(props: {
 
   const salva = () =>
     startSave(async () => {
-      const r = await salvaGiornata(giorno, items.map(({ key, stato, ...x }) => x));
+      const r = await salvaGiornata(giorno, items.map(perServer));
       if (r.ok) {
-        setDirty(false);
+        const ids = new Map(items.map((x, i) => [x.key, r.ids[i]]));
+        setItems((xs) => xs.flatMap((x) => {
+          const id = ids.get(x.key);
+          return id === null && !x.id ? [] : [{ ...x, id: id ?? x.id }];
+        }));
+        setModificati(new Set());
         setMsg({ t: "Giornata salvata" });
         router.refresh();
       } else setMsg({ t: r.errore, err: true });
+    });
+
+  const salvaUno = (it: Item, n: number) =>
+    startSave(async () => {
+      const r = await salvaIntervento(giorno, perServer(it), n - 1);
+      if (r.ok) {
+        setItems((xs) => xs.map((x) => (x.key === it.key ? { ...x, id: r.id } : x)));
+        pulito(it.key);
+        setMsg({ t: `Intervento ${n} salvato` });
+        router.refresh();
+      } else setMsg({ t: `Intervento ${n}: ${r.errore}`, err: true });
     });
 
   const sincronizza = async () => {
@@ -165,12 +206,12 @@ export default function GiornataEditor(props: {
           <p className="totale">
             {items.length ? <>Totale: <b>{durata(totale)}</b> in {items.length} interventi</> : "Nessun intervento: aggiungine uno o parti da un suggerimento."}
           </p>
-          <datalist id="dl-clienti">{clienti.map((c) => <option key={c.nome} value={c.nome} />)}</datalist>
           <datalist id="dl-cat">{categorie.map((c) => <option key={c} value={c} />)}</datalist>
           <div className="list">
             {items.map((it, i) => (
-              <Card key={it.key} n={i + 1} it={it} cliente={perNome.get(it.cliente.trim())} set={(p) => set(it.key, p)}
-                elimina={() => { setItems((xs) => xs.filter((x) => x.key !== it.key)); setDirty(true); }} />
+              <Card key={it.key} n={i + 1} it={it} clienti={clienti} admin={props.admin} cliente={perNome.get(it.cliente.trim())} set={(p) => set(it.key, p)}
+                modificato={modificati.has(it.key)} salvando={salvando} focus={it.key === primo?.key}
+                salva={() => salvaUno(it, i + 1)} elimina={() => elimina(it, i + 1)} />
             ))}
           </div>
           <div className="row" style={{ marginTop: 12 }}>
@@ -232,7 +273,7 @@ export default function GiornataEditor(props: {
       <div className="savebar">
         <div className="wrap">
           <span className={"st" + (dirty ? " dirty" : "") + (msg?.err ? " err" : "")}>
-            {msg?.t ?? (dirty ? "Modifiche non salvate" : items.length ? "Giornata salvata" : "")}
+            {msg?.t ?? (dirty ? `${modificati.size === 1 ? "1 intervento" : `${modificati.size} interventi`} da salvare` : items.length ? "Giornata salvata" : "")}
           </span>
           <button className="btn pri" onClick={salva} disabled={salvando || !dirty}>{salvando ? "Salvo…" : "Salva giornata"}</button>
         </div>
@@ -241,14 +282,21 @@ export default function GiornataEditor(props: {
   );
 }
 
-function Card({ n, it, cliente, set, elimina }: {
-  n: number; it: Item; cliente?: Cliente; set: (p: Partial<Item>) => void; elimina: () => void;
+function Card({ n, it, clienti, admin, cliente, set, elimina, salva, modificato, salvando, focus }: {
+  n: number; it: Item; clienti: Cliente[]; admin: boolean; cliente?: Cliente; set: (p: Partial<Item>) => void; elimina: () => void;
+  salva: () => void; modificato: boolean; salvando: boolean; focus: boolean;
 }) {
   const bloccato = it.stato === "INVIATO" || it.stato === "CHIUSO";
+  const art = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!focus) return;
+    art.current?.scrollIntoView({ block: "center" });
+    art.current?.querySelector<HTMLElement>("select, input")?.focus({ preventScroll: true });
+  }, [focus]);
   const id = `iv-${it.key}`;
   const durate = DURATE.includes(it.minuti) ? DURATE : [...DURATE, it.minuti].sort((a, b) => a - b);
   return (
-    <article className="iv">
+    <article className={"iv" + (modificato ? " mod" : "")} ref={art}>
       <div>
         <div className="num">{n}</div>
         {!bloccato && <button className="ib del" onClick={elimina} title="Elimina intervento" aria-label={`Elimina intervento ${n}`}>🗑</button>}
@@ -256,8 +304,14 @@ function Card({ n, it, cliente, set, elimina }: {
       <fieldset className="body" disabled={bloccato} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
         {bloccato && <span className={"tag " + (it.stato === "INVIATO" ? "ok" : "")}>{it.stato === "INVIATO" ? "Rapportino inviato" : "Chiuso"}: non modificabile</span>}
         <label className="f">Cliente
-          <input className="in" list="dl-clienti" value={it.cliente} onChange={(e) => set({ cliente: e.target.value })} placeholder="Nome cliente" />
+          <select className="in" value={it.cliente} onChange={(e) => set({ cliente: e.target.value })} required>
+            <option value="">— Scegli il cliente —</option>
+            {/* Un cliente non più attivo resta visibile sugli interventi già registrati */}
+            {it.cliente && !cliente && <option value={it.cliente}>{it.cliente}</option>}
+            {clienti.map((c) => <option key={c.nome} value={c.nome}>{c.nome}</option>)}
+          </select>
         </label>
+        {admin && !it.cliente && <a className="small" href="/clienti" target="_blank">＋ Nuovo cliente (si apre in un&apos;altra scheda)</a>}
         <div className="grid2">
           <label className="f">Inizio
             <input className="in" type="time" value={it.inizio} onChange={(e) => set({ inizio: e.target.value })} />
@@ -298,6 +352,12 @@ function Card({ n, it, cliente, set, elimina }: {
           </label>
         </div>
         {it.attivitaIds.length > 0 && <span className="small mut">Collegato a {it.attivitaIds.length} suggeriment{it.attivitaIds.length > 1 ? "i" : "o"}</span>}
+        {!bloccato && (
+          <div className="ivfoot">
+            <span className={"small " + (modificato ? "dirty" : "mut")}>{modificato ? "Non salvato" : "✓ Salvato"}</span>
+            <button type="button" className="btn sm pri" onClick={salva} disabled={!modificato || salvando}>Salva intervento</button>
+          </div>
+        )}
       </fieldset>
     </article>
   );

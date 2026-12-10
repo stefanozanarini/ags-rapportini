@@ -114,3 +114,10 @@ export async function requireUser() {
   if (!s?.user?.id) redirect("/login");
   return s.user;
 }
+
+/** Come requireUser, ma solo per gli amministratori. */
+export async function requireAdmin() {
+  const user = await requireUser();
+  if (user.ruolo !== "ADMIN") redirect("/giornata");
+  return user;
+}

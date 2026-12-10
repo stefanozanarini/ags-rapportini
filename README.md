@@ -64,4 +64,4 @@ Al primo accesso ogni tecnico autorizza la lettura; il worker usa il refresh tok
 
 ## Riconoscimento del cliente
 
-In *Impostazioni → Clienti* si indicano i domini email (es. `acme.it`) e i telefoni di ogni cliente: i suggerimenti con quella controparte vengono attribuiti al cliente, e "Aggiungi" precompila l'intervento.
+I clienti li crea solo un amministratore, dalla scheda *Clienti* (visibile solo agli admin); i tecnici li scelgono da un elenco. Per ogni cliente si indicano i domini email (es. `acme.it`) e i telefoni: i suggerimenti con quella controparte vengono attribuiti al cliente, e "Aggiungi" precompila l'intervento.

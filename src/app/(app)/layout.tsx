@@ -20,7 +20,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             <button className="ib" title="Esci" aria-label="Esci">⏻</button>
           </form>
         </div>
-        <div className="wrap"><Tabs /></div>
+        <div className="wrap"><Tabs admin={user.ruolo === "ADMIN"} /></div>
       </header>
       <main className="wrap">{children}</main>
     </>

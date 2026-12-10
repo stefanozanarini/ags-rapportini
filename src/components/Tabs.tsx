@@ -7,13 +7,15 @@ const TABS = [
   ["/calendario", "Calendario", "📅"],
   ["/storico", "Storico", "🗂️"],
   ["/rapportini", "Rapportini", "✉️"],
+  ["/report", "Report", "📊"],
 ] as const;
+const ADMIN = [["/clienti", "Clienti", "🏢"]] as const;
 
-export default function Tabs() {
+export default function Tabs({ admin }: { admin: boolean }) {
   const p = usePathname();
   return (
     <nav className="tabs" aria-label="Sezioni">
-      {TABS.map(([href, lab, ic]) => (
+      {[...TABS, ...(admin ? ADMIN : [])].map(([href, lab, ic]) => (
         <Link key={href} href={href} aria-current={p.startsWith(href) ? "page" : undefined}>
           <span aria-hidden>{ic}</span>
           {lab}
