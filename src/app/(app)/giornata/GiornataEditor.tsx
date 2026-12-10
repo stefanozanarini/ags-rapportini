@@ -19,6 +19,8 @@ export type Item = {
   attivitaSvolta: string;
   attivitaIds: string[];
   stato?: StatoRapportino;
+  /** Intervento senza orario, su tutta la giornata (nel calendario compare in "Tutto il giorno"). */
+  tuttoGiorno?: boolean;
 };
 
 export type Suggerimento = {
@@ -35,7 +37,7 @@ export type Suggerimento = {
   ignorata: boolean;
 };
 
-type Cliente = { nome: string; sedi: string[]; progetti: string[] };
+type Cliente = { nome: string; sedi: string[]; progetti: string[]; categorie: string[] };
 
 const FONTE: Record<Fonte, [string, string]> = {
   MAIL_RICEVUTA: ["📥", "Mail ricevuta"],
@@ -52,7 +54,8 @@ const vuoto = (): Item => ({
   key: nuovoKey(), cliente: "", inizio: "", minuti: 60, modo: "ONSITE", tipo: "STANDARD",
   progetto: "", sede: "", categoria: "", attivitaSvolta: "", attivitaIds: [],
 });
-const perServer = ({ key, stato, ...x }: Item): ItemInput => x;
+const perServer = ({ key, stato, tuttoGiorno, ...x }: Item): ItemInput => (tuttoGiorno ? { ...x, inizio: "" } : x);
+const GIORNATA_MINUTI = 8 * 60;
 
 /** Fine dell'intervento che termina più tardi nella giornata: inizio proposto per il successivo. */
 function fineGiornata(items: Item[]): string {
@@ -70,7 +73,6 @@ export default function GiornataEditor(props: {
   iniziali: Item[];
   suggerimenti: Suggerimento[];
   clienti: Cliente[];
-  categorie: string[];
   ultimoSync: string | null;
   erroreSync: string | null;
   admin: boolean;
@@ -81,7 +83,7 @@ export default function GiornataEditor(props: {
   /** Durata dell'intervallo selezionato nel calendario. */
   nuovoMinuti?: number;
 }) {
-  const { giorno, suggerimenti, clienti, categorie } = props;
+  const { giorno, suggerimenti, clienti } = props;
   const router = useRouter();
   const [primo] = useState(() => (props.nuovo !== undefined ? { ...vuoto(), inizio: props.nuovo || fineGiornata(props.iniziali), minuti: props.nuovoMinuti ?? 60 } : null));
   const [items, setItems] = useState<Item[]>(() => (primo ? [...props.iniziali, primo] : props.iniziali));
@@ -221,12 +223,12 @@ export default function GiornataEditor(props: {
           <p className="totale">
             {items.length ? <>Totale: <b>{durata(totale)}</b> in {items.length} interventi</> : "Nessun intervento: aggiungine uno o parti da un suggerimento."}
           </p>
-          <datalist id="dl-cat">{categorie.map((c) => <option key={c} value={c} />)}</datalist>
           <div className="list">
             {items.map((it, i) => (
               <Card key={it.key} n={i + 1} it={it} clienti={clienti} admin={props.admin} cliente={perNome.get(it.cliente.trim())} set={(p) => set(it.key, p)}
                 modificato={modificati.has(it.key)} salvando={salvando} focus={it.key === primo?.key || (!primo && !!it.id && it.id === props.evidenzia)}
-                salva={() => salvaUno(it, i + 1)} elimina={() => elimina(it, i + 1)} />
+                salva={() => salvaUno(it, i + 1)} elimina={() => elimina(it, i + 1)}
+                inizioProposto={fineGiornata(items.filter((x) => x.key !== it.key)) || "09:00"} />
             ))}
           </div>
           <div className="row" style={{ marginTop: 12 }}>
@@ -296,9 +298,9 @@ export default function GiornataEditor(props: {
   );
 }
 
-function Card({ n, it, clienti, admin, cliente, set, elimina, salva, modificato, salvando, focus }: {
+function Card({ n, it, clienti, admin, cliente, set, elimina, salva, modificato, salvando, focus, inizioProposto }: {
   n: number; it: Item; clienti: Cliente[]; admin: boolean; cliente?: Cliente; set: (p: Partial<Item>) => void; elimina: () => void;
-  salva: () => void; modificato: boolean; salvando: boolean; focus: boolean;
+  salva: () => void; modificato: boolean; salvando: boolean; focus: boolean; inizioProposto: string;
 }) {
   const bloccato = it.stato === "INVIATO" || it.stato === "CHIUSO";
   const art = useRef<HTMLElement>(null);
@@ -318,7 +320,11 @@ function Card({ n, it, clienti, admin, cliente, set, elimina, salva, modificato,
       <fieldset className="body" disabled={bloccato} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
         {bloccato && <span className={"tag " + (it.stato === "INVIATO" ? "ok" : "")}>{it.stato === "INVIATO" ? "Rapportino inviato" : "Chiuso"}: non modificabile</span>}
         <label className="f">Cliente
-          <select className="in" value={it.cliente} onChange={(e) => set({ cliente: e.target.value })} required>
+          <select className="in" value={it.cliente} required onChange={(e) => {
+            // Cambiando cliente la categoria resta solo se esiste anche per il nuovo cliente
+            const nuovo = clienti.find((c) => c.nome === e.target.value);
+            set({ cliente: e.target.value, categoria: nuovo?.categorie.includes(it.categoria) ? it.categoria : "" });
+          }}>
             <option value="">— Scegli il cliente —</option>
             {/* Un cliente non più attivo resta visibile sugli interventi già registrati */}
             {it.cliente && !cliente && <option value={it.cliente}>{it.cliente}</option>}
@@ -328,7 +334,8 @@ function Card({ n, it, clienti, admin, cliente, set, elimina, salva, modificato,
         {admin && !it.cliente && <a className="small" href="/clienti" target="_blank">＋ Nuovo cliente (si apre in un&apos;altra scheda)</a>}
         <div className="grid2">
           <label className="f">Inizio
-            <input className="in" type="time" value={it.inizio} onChange={(e) => set({ inizio: e.target.value })} />
+            <input className="in" type="time" value={it.tuttoGiorno ? "" : it.inizio} disabled={it.tuttoGiorno}
+              onChange={(e) => set({ inizio: e.target.value })} />
           </label>
           <label className="f">Durata
             <select className="in" value={it.minuti} onChange={(e) => set({ minuti: Number(e.target.value) })}>
@@ -336,7 +343,13 @@ function Card({ n, it, clienti, admin, cliente, set, elimina, salva, modificato,
             </select>
           </label>
         </div>
-        {isHHMM(it.inizio) && <span className="small mut">Dalle {it.inizio} alle {endTime(it.inizio, it.minuti)}</span>}
+        <label className="check">
+          <input type="checkbox" checked={!!it.tuttoGiorno} onChange={(e) => set(e.target.checked
+            ? { tuttoGiorno: true, inizio: "", minuti: Math.max(it.minuti, GIORNATA_MINUTI) }
+            : { tuttoGiorno: false, inizio: inizioProposto, minuti: it.minuti === GIORNATA_MINUTI ? 60 : it.minuti })} />
+          Tutto il giorno <span className="mut">(senza orario; la durata conta nei totali)</span>
+        </label>
+        {!it.tuttoGiorno && isHHMM(it.inizio) && <span className="small mut">Dalle {it.inizio} alle {endTime(it.inizio, it.minuti)}</span>}
         <div className="row">
           <div className="seg" role="group" aria-label={`Modalità intervento ${n}`}>
             <button type="button" aria-pressed={it.modo === "ONSITE"} onClick={() => set({ modo: "ONSITE" })}>📍 Onsite</button>
@@ -362,7 +375,13 @@ function Card({ n, it, clienti, admin, cliente, set, elimina, salva, modificato,
             <datalist id={`${id}-sd`}>{cliente?.sedi.map((s) => <option key={s} value={s} />)}</datalist>
           </label>
           <label className="f">Categoria
-            <input className="in" list="dl-cat" value={it.categoria} onChange={(e) => set({ categoria: e.target.value })} placeholder="Es. RETE" />
+            <select className="in" value={it.categoria} onChange={(e) => set({ categoria: e.target.value })}
+              disabled={!cliente?.categorie.length && !it.categoria}>
+              <option value="">{!it.cliente ? "Scegli prima il cliente" : cliente?.categorie.length ? "— Nessuna —" : "Nessuna categoria per questo cliente"}</option>
+              {/* Una categoria non più prevista resta visibile sugli interventi già registrati */}
+              {it.categoria && !cliente?.categorie.includes(it.categoria) && <option value={it.categoria}>{it.categoria}</option>}
+              {cliente?.categorie.map((c) => <option key={c} value={c}>{c}</option>)}
+            </select>
           </label>
         </div>
         {it.attivitaIds.length > 0 && <span className="small mut">Collegato a {it.attivitaIds.length} suggeriment{it.attivitaIds.length > 1 ? "i" : "o"}</span>}

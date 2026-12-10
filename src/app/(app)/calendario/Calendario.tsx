@@ -435,10 +435,15 @@ function DialogoPromemoria({ p, salva, elimina, chiudi }: {
           <label className="f">Giorno
             <input className="in" type="date" value={v.giorno} onChange={(e) => e.target.value && setV({ ...v, giorno: e.target.value })} required />
           </label>
-          <label className="f">Ora (vuota = tutto il giorno)
-            <input className="in" type="time" value={v.inizio ?? ""} onChange={(e) => setV({ ...v, inizio: e.target.value || null })} />
+          <label className="f">Ora
+            <input className="in" type="time" value={v.inizio ?? ""} disabled={v.inizio === null}
+              onChange={(e) => e.target.value && setV({ ...v, inizio: e.target.value })} />
           </label>
         </div>
+        <label className="check">
+          <input type="checkbox" checked={v.inizio === null} onChange={(e) => setV({ ...v, inizio: e.target.checked ? null : "09:00" })} />
+          Tutto il giorno
+        </label>
         {v.inizio && (
           <label className="f">Durata
             <select className="in" value={v.minuti} onChange={(e) => setV({ ...v, minuti: Number(e.target.value) })}>

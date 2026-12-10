@@ -86,6 +86,7 @@ model Cliente {
 
   sedi       Sede[]
   progetti   Progetto[]
+  categorie  Categoria[]
   interventi Intervento[]
   attivita   Attivita[]
   chiamate   Chiamata[]
@@ -111,10 +112,15 @@ model Progetto {
   @@unique([clienteId, nome])
 }
 
+// Categorie degli interventi, definite per cliente dall'amministratore (scheda Clienti)
 model Categoria {
   id         String       @id @default(cuid())
-  nome       String       @unique
+  clienteId  String
+  nome       String
+  cliente    Cliente      @relation(fields: [clienteId], references: [id], onDelete: Cascade)
   interventi Intervento[]
+
+  @@unique([clienteId, nome])
 }
 
 // ---------- Chiamate (richieste di assistenza) ----------

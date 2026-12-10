@@ -1,16 +1,15 @@
 import { requireUser } from "@/auth";
 import { prisma } from "@/lib/db";
 import { assegnaColori, COLORI_TECNICI } from "@/lib/colori";
-import { salvaCategorie, salvaColore, salvaNome } from "./actions";
+import { salvaColore, salvaNome } from "./actions";
 
 export default async function Impostazioni({ searchParams }: { searchParams: Promise<{ ok?: string; errore?: string }> }) {
   const user = await requireUser();
   const sp = await searchParams;
   await assegnaColori(prisma);
-  const [me, tecnici, categorie, sync] = await Promise.all([
+  const [me, tecnici, sync] = await Promise.all([
     prisma.user.findUniqueOrThrow({ where: { id: user.id } }),
     prisma.user.findMany({ where: { colore: { not: null } }, select: { id: true, name: true, email: true, colore: true } }),
-    prisma.categoria.findMany({ orderBy: { nome: "asc" } }),
     prisma.syncStato.findMany({ where: { userId: user.id } }),
   ]);
   const m365 = sync.find((s) => s.fonte === "m365");
@@ -56,13 +55,6 @@ export default async function Impostazioni({ searchParams }: { searchParams: Pro
         </form>
       </section>
 
-      <section className="card">
-        <h3 style={{ marginTop: 0 }}>Categorie</h3>
-        <form action={salvaCategorie} style={{ display: "grid", gap: 8 }}>
-          <textarea className="in" name="categorie" defaultValue={categorie.map((c) => c.nome).join(", ")} />
-          <div><button className="btn pri">Salva categorie</button></div>
-        </form>
-      </section>
     </div>
   );
 }

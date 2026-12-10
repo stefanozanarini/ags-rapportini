@@ -7,7 +7,7 @@ export default async function Clienti({ searchParams }: { searchParams: Promise<
   const sp = await searchParams;
   const clienti = await prisma.cliente.findMany({
     where: sp.q ? { nome: { contains: sp.q, mode: "insensitive" } } : {},
-    include: { sedi: true, progetti: true, _count: { select: { interventi: true } } },
+    include: { sedi: true, progetti: true, categorie: { orderBy: { nome: "asc" } }, _count: { select: { interventi: true } } },
     orderBy: [{ attivo: "desc" }, { nome: "asc" }],
   });
 
@@ -28,7 +28,8 @@ export default async function Clienti({ searchParams }: { searchParams: Promise<
       </form>
       <p className="small mut" style={{ margin: 0 }}>
         I domini email e i telefoni servono a riconoscere il cliente nei suggerimenti (mail, appuntamenti, chiamate). Valori multipli separati da virgola.
-        I clienti non attivi non compaiono più nell&apos;elenco della giornata.
+        I clienti non attivi non compaiono più nell&apos;elenco della giornata. Le categorie compaiono come menu a tendina negli interventi di quel cliente;
+        una sede, un progetto o una categoria già usati da interventi non vengono eliminati anche se tolti dall&apos;elenco.
       </p>
       {clienti.map((c) => (
         <details key={c.id} id={`c-${c.id}`} className="card">
@@ -45,7 +46,7 @@ export default async function Clienti({ searchParams }: { searchParams: Promise<
 
 type C = {
   id: string; nome: string; emailRapportini: string | null; domini: string[]; telefoni: string[]; attivo: boolean;
-  sedi: { nome: string }[]; progetti: { nome: string }[];
+  sedi: { nome: string }[]; progetti: { nome: string }[]; categorie: { nome: string }[];
 };
 
 function FormCliente({ c }: { c?: C }) {
@@ -60,6 +61,9 @@ function FormCliente({ c }: { c?: C }) {
         <label className="f">Sedi<input className="in" name="sedi" defaultValue={c?.sedi.map((s) => s.nome).join(", ")} placeholder="Milano, Bologna" /></label>
         <label className="f">Progetti<input className="in" name="progetti" defaultValue={c?.progetti.map((p) => p.nome).join(", ")} /></label>
       </div>
+      <label className="f">Categorie degli interventi
+        <input className="in" name="categorie" defaultValue={c?.categorie.map((x) => x.nome).join(", ")} placeholder="RETE, SERVER, POSTAZIONI, BACKUP" />
+      </label>
       <div className="row">
         {c && <label className="row small"><input type="checkbox" name="attivo" defaultChecked={c.attivo} /> Attivo</label>}
         <button className="btn sm pri">{c ? "Salva" : "Aggiungi cliente"}</button>

@@ -10,7 +10,7 @@ export default async function Giornata({ searchParams }: { searchParams: Promise
   const giorno = isDayKey(d) ? d : todayKey();
   const [da, a] = localDayRange(giorno);
 
-  const [interventi, attivita, clienti, categorie, sync] = await Promise.all([
+  const [interventi, attivita, clienti, sync] = await Promise.all([
     prisma.intervento.findMany({
       where: { userId: user.id, data: dbDate(giorno) },
       include: { cliente: true, sede: true, progetto: true, categoria: true, attivita: { select: { id: true } } },
@@ -21,8 +21,7 @@ export default async function Giornata({ searchParams }: { searchParams: Promise
       include: { cliente: true },
       orderBy: { inizio: "asc" },
     }),
-    prisma.cliente.findMany({ where: { attivo: true }, include: { sedi: true, progetti: true }, orderBy: { nome: "asc" } }),
-    prisma.categoria.findMany({ orderBy: { nome: "asc" } }),
+    prisma.cliente.findMany({ where: { attivo: true }, include: { sedi: true, progetti: true, categorie: { orderBy: { nome: "asc" } } }, orderBy: { nome: "asc" } }),
     prisma.syncStato.findMany({ where: { userId: user.id } }),
   ]);
 
@@ -40,6 +39,7 @@ export default async function Giornata({ searchParams }: { searchParams: Promise
     attivitaSvolta: i.attivitaSvolta,
     attivitaIds: i.attivita.map((x) => x.id),
     stato: i.stato,
+    tuttoGiorno: !i.inizio,
   }));
 
   const suggerimenti: Suggerimento[] = attivita.map((x) => ({
@@ -65,8 +65,9 @@ export default async function Giornata({ searchParams }: { searchParams: Promise
       giorno={giorno}
       iniziali={items}
       suggerimenti={suggerimenti}
-      clienti={clienti.map((c) => ({ nome: c.nome, sedi: c.sedi.map((s) => s.nome), progetti: c.progetti.map((p) => p.nome) }))}
-      categorie={categorie.map((c) => c.nome)}
+      clienti={clienti.map((c) => ({
+        nome: c.nome, sedi: c.sedi.map((s) => s.nome), progetti: c.progetti.map((p) => p.nome), categorie: c.categorie.map((x) => x.nome),
+      }))}
       ultimoSync={ultimoSync ? ultimoSync.toLocaleString("it-IT", { dateStyle: "short", timeStyle: "short" }) : null}
       erroreSync={erroreSync}
       admin={user.ruolo === "ADMIN"}

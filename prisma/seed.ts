@@ -25,11 +25,11 @@ async function main() {
     });
     await prisma.sede.createMany({ data: c.sedi.map((nome) => ({ clienteId: cl.id, nome })), skipDuplicates: true });
     await prisma.progetto.createMany({ data: (c.progetti ?? []).map((nome) => ({ clienteId: cl.id, nome })), skipDuplicates: true });
+    await prisma.categoria.createMany({
+      data: ["RETE", "SERVER", "POSTAZIONI", "STAMPANTI", "BACKUP", "SICUREZZA"].map((nome) => ({ clienteId: cl.id, nome })),
+      skipDuplicates: true,
+    });
   }
-  await prisma.categoria.createMany({
-    data: ["RETE", "SERVER", "POSTAZIONI", "STAMPANTI", "BACKUP", "SICUREZZA"].map((nome) => ({ nome })),
-    skipDuplicates: true,
-  });
 
   const oggi = new Date();
   const alle = (h: number, m = 0) => new Date(oggi.getFullYear(), oggi.getMonth(), oggi.getDate(), h, m);

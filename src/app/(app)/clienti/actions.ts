@@ -24,12 +24,14 @@ export async function salvaCliente(fd: FormData) {
   };
   const c = id ? await prisma.cliente.update({ where: { id }, data: dati }) : await prisma.cliente.create({ data: dati });
 
-  // Sedi e progetti: aggiunge i nuovi, rimuove quelli tolti se non usati da interventi
-  const sedi = lista(fd.get("sedi")), progetti = lista(fd.get("progetti"));
+  // Sedi, progetti e categorie: aggiunge i nuovi, rimuove quelli tolti se non usati da interventi
+  const sedi = lista(fd.get("sedi")), progetti = lista(fd.get("progetti")), categorie = lista(fd.get("categorie"));
   await prisma.sede.deleteMany({ where: { clienteId: c.id, nome: { notIn: sedi }, interventi: { none: {} } } });
   await prisma.progetto.deleteMany({ where: { clienteId: c.id, nome: { notIn: progetti }, interventi: { none: {} } } });
+  await prisma.categoria.deleteMany({ where: { clienteId: c.id, nome: { notIn: categorie }, interventi: { none: {} } } });
   await prisma.sede.createMany({ data: sedi.map((nome) => ({ clienteId: c.id, nome })), skipDuplicates: true });
   await prisma.progetto.createMany({ data: progetti.map((nome) => ({ clienteId: c.id, nome })), skipDuplicates: true });
+  await prisma.categoria.createMany({ data: categorie.map((nome) => ({ clienteId: c.id, nome })), skipDuplicates: true });
   revalidatePath("/", "layout");
   redirect(`/clienti?ok=${encodeURIComponent(id ? `Cliente "${nome}" salvato` : `Cliente "${nome}" aggiunto`)}#c-${c.id}`);
 }

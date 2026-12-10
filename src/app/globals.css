@@ -79,6 +79,8 @@ label.f { display: grid; gap: 4px; font-size: 14px; font-weight: 600; color: var
 .tag.ok { background: var(--okbg); color: var(--ok); }
 .tag.warn { background: var(--warnbg); color: var(--warn); }
 .err { color: var(--bad); }
+.check { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; font-size: 14px; font-weight: 600; cursor: pointer; justify-self: start; }
+.check input { width: 18px; height: 18px; accent-color: var(--blue); }
 
 /* ---- Navigazione giorno ---- */
 .dnav { display: flex; align-items: center; gap: 2px; border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 3px; max-width: 460px; }

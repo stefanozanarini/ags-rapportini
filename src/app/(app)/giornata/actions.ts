@@ -36,6 +36,15 @@ async function clientiSconosciuti(items: ItemInput[]) {
   return nomi.filter((n) => !noti.some((c) => c.nome === n));
 }
 
+/** Prima categoria indicata che non è tra quelle del cliente (le definisce l'amministratore in Clienti). */
+async function categoriaSconosciuta(items: ItemInput[]) {
+  for (const it of items.filter((x) => x.categoria.trim())) {
+    const c = await prisma.categoria.findFirst({ where: { nome: it.categoria.trim(), cliente: { nome: it.cliente.trim() } } });
+    if (!c) return `la categoria "${it.categoria.trim()}" non è prevista per ${it.cliente.trim()}`;
+  }
+  return null;
+}
+
 /** Crea o aggiorna un intervento (solo se ancora da inviare) e collega i suggerimenti usati. */
 async function scrivi(tx: Prisma.TransactionClient, userId: string, data: Date, it: ItemInput, ordine: number, esiste: boolean) {
   const cliente = await tx.cliente.findUniqueOrThrow({ where: { nome: it.cliente.trim() } });
@@ -54,7 +63,7 @@ async function scrivi(tx: Prisma.TransactionClient, userId: string, data: Date, 
       })
     : null;
   const categoria = it.categoria.trim()
-    ? await tx.categoria.upsert({ where: { nome: it.categoria.trim() }, update: {}, create: { nome: it.categoria.trim() } })
+    ? await tx.categoria.findUniqueOrThrow({ where: { clienteId_nome: { clienteId: cliente.id, nome: it.categoria.trim() } } })
     : null;
 
   const campi = {
@@ -96,6 +105,8 @@ export async function salvaGiornata(giorno: string, items: ItemInput[]): Promise
   }
   const ignoti = await clientiSconosciuti(righe);
   if (ignoti.length) return { ok: false, errore: `Cliente non in elenco: ${ignoti.join(", ")}` };
+  const cat = await categoriaSconosciuta(righe);
+  if (cat) return { ok: false, errore: cat[0].toUpperCase() + cat.slice(1) };
 
   const data = dbDate(giorno);
   const salvati = await prisma.$transaction(async (tx) => {
@@ -131,6 +142,8 @@ export async function salvaIntervento(giorno: string, it: ItemInput, ordine: num
   const e = valida(it);
   if (e) return { ok: false, errore: e[0].toUpperCase() + e.slice(1) };
   if ((await clientiSconosciuti([it])).length) return { ok: false, errore: "Cliente non in elenco" };
+  const cat = await categoriaSconosciuta([it]);
+  if (cat) return { ok: false, errore: cat[0].toUpperCase() + cat.slice(1) };
 
   const data = dbDate(giorno);
   const esito = await prisma.$transaction(async (tx) => {
