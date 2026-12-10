@@ -3,9 +3,9 @@ import { prisma } from "@/lib/db";
 import { dbDate, hhmm, isDayKey, isHHMM, localDayRange, todayKey } from "@/lib/date";
 import GiornataEditor, { type Suggerimento, type Item } from "./GiornataEditor";
 
-export default async function Giornata({ searchParams }: { searchParams: Promise<{ d?: string; nuovo?: string }> }) {
+export default async function Giornata({ searchParams }: { searchParams: Promise<{ d?: string; nuovo?: string; iv?: string }> }) {
   const user = await requireUser();
-  const { d, nuovo } = await searchParams;
+  const { d, nuovo, iv } = await searchParams;
   const giorno = isDayKey(d) ? d : todayKey();
   const [da, a] = localDayRange(giorno);
 
@@ -69,6 +69,7 @@ export default async function Giornata({ searchParams }: { searchParams: Promise
       ultimoSync={ultimoSync ? ultimoSync.toLocaleString("it-IT", { dateStyle: "short", timeStyle: "short" }) : null}
       erroreSync={erroreSync}
       admin={user.ruolo === "ADMIN"}
+      evidenzia={iv}
       nuovo={nuovo === undefined ? undefined : isHHMM(nuovo) ? nuovo : ""}
     />
   );

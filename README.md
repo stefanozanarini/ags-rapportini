@@ -52,6 +52,22 @@ Il `.env` della VM (permessi 600) contiene i segreti generati sul posto, compres
 ssh -i ~/.ssh/id_ed25519_openrmm agsmedia@10.34.2.6 'grep AUTH_DEV_PASSWORD /opt/ags-rapportini/.env'
 ```
 
+## App Android
+
+`android-app/` è un'app Capacitor che apre https://10.34.2.6:8444: fuori ufficio serve la **VPN** aziendale (senza, l'app mostra "Server non raggiungibile"). Si fida della CA interna di Caddy (`android/app/src/main/res/raw/caddy_root.crt`, valida fino al 2036) senza disattivare i controlli TLS. È la base per le future funzioni native (SMS, registro chiamate, notifiche WhatsApp).
+
+Compilazione (usa l'Android SDK di Android Studio in `~/Android/Sdk`; Gradle gira in un container con JDK 21, perché quello di Android Studio è Java 25):
+
+```bash
+cd android-app
+docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD":/app -w /app node:22-bookworm-slim sh -c "npm ci && npx cap sync android"
+docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -e GRADLE_USER_HOME=/gradle -e ANDROID_HOME=/sdk -v ~/Android/Sdk:/sdk -v ~/.gradle:/gradle -v "$PWD":/app -w /app/android eclipse-temurin:21-jdk-noble ./gradlew --no-daemon assembleRelease
+```
+
+L'APK firmato è in `android/app/build/outputs/apk/release/app-release.apk`. La chiave di firma è in `android-app/keystore/` (fuori da git): **va conservata**, perché gli aggiornamenti si installano sopra l'app solo se firmati con la stessa chiave. Per ogni nuova versione aumentare `versionCode` in `android/app/build.gradle`.
+
+Se cambia l'indirizzo del server: `server.url` e `allowNavigation` in `capacitor.config.json`, più i link in `www/`.
+
 ## Registrazione dell'app in Microsoft Entra ID
 
 1. Entra admin center → *Applicazioni* → *Registrazioni app* → *Nuova registrazione*, account solo del tenant AGS.

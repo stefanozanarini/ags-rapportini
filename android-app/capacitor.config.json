@@ -1,0 +1,13 @@
+{
+  "appId": "it.agsmedia.rapportini",
+  "appName": "AGS Rapportini",
+  "webDir": "www",
+  "server": {
+    "url": "https://10.34.2.6:8444",
+    "errorPath": "errore.html",
+    "allowNavigation": ["10.34.2.6", "login.microsoftonline.com"]
+  },
+  "android": {
+    "allowMixedContent": false
+  }
+}

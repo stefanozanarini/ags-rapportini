@@ -63,6 +63,8 @@ export default function GiornataEditor(props: {
   ultimoSync: string | null;
   erroreSync: string | null;
   admin: boolean;
+  /** Arrivando dal calendario (doppio clic): intervento da portare in primo piano. */
+  evidenzia?: string;
   /** Arrivando dal calendario: aggiunge un intervento vuoto ("" = senza orario). */
   nuovo?: string;
 }) {
@@ -210,7 +212,7 @@ export default function GiornataEditor(props: {
           <div className="list">
             {items.map((it, i) => (
               <Card key={it.key} n={i + 1} it={it} clienti={clienti} admin={props.admin} cliente={perNome.get(it.cliente.trim())} set={(p) => set(it.key, p)}
-                modificato={modificati.has(it.key)} salvando={salvando} focus={it.key === primo?.key}
+                modificato={modificati.has(it.key)} salvando={salvando} focus={it.key === primo?.key || (!primo && !!it.id && it.id === props.evidenzia)}
                 salva={() => salvaUno(it, i + 1)} elimina={() => elimina(it, i + 1)} />
             ))}
           </div>
@@ -296,7 +298,7 @@ function Card({ n, it, clienti, admin, cliente, set, elimina, salva, modificato,
   const id = `iv-${it.key}`;
   const durate = DURATE.includes(it.minuti) ? DURATE : [...DURATE, it.minuti].sort((a, b) => a - b);
   return (
-    <article className={"iv" + (modificato ? " mod" : "")} ref={art}>
+    <article className={"iv" + (modificato ? " mod" : "") + (focus ? " evid" : "")} ref={art}>
       <div>
         <div className="num">{n}</div>
         {!bloccato && <button className="ib del" onClick={elimina} title="Elimina intervento" aria-label={`Elimina intervento ${n}`}>🗑</button>}

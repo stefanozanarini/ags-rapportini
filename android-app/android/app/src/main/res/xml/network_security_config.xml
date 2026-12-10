@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Il server aziendale (https://10.34.2.6:8444) usa un certificato della CA interna di Caddy:
+     l'app si fida di quella CA (res/raw/caddy_root.crt) oltre che di quelle di sistema.
+     Nessun traffico in chiaro. Se la CA di Caddy cambia, sostituire caddy_root.crt e ricompilare. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="@raw/caddy_root" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

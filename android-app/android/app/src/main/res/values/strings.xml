@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">AGS Rapportini</string>
+    <string name="title_activity_main">AGS Rapportini</string>
+    <string name="package_name">it.agsmedia.rapportini</string>
+    <string name="custom_url_scheme">it.agsmedia.rapportini</string>
+</resources>

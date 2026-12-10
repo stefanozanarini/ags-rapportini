@@ -24,6 +24,8 @@ Software web (PC + mobile) per AGS MEDIA srl: gestione chiamate, rapportini di i
 - `src/lib/match.ts`: cliente riconosciuto da dominio email / telefono.
 - Pagine in `src/app/(app)/`: giornata, calendario (FullCalendar), storico, rapportini, report (per cliente), clienti (solo admin), impostazioni.
 - Visibilità: tutti i tecnici vedono gli interventi di tutti (calendario e storico hanno il filtro tecnico, di default i propri; il report cliente li mostra tutti), ma modificano/spostano/eliminano solo i propri non ancora inviati (controllo lato server con `userId`); in calendario quelli altrui sono tratteggiati e in sola lettura. I clienti li crea solo l'admin; nella giornata si scelgono da elenco.
+- `android-app/`: app Android Capacitor 8 che apre il server (https://10.34.2.6:8444, raggiungibile da fuori solo in VPN) fidandosi della CA interna di Caddy; base per le future fonti native (SMS, chiamate, notifiche). Build: vedi README (Gradle in container JDK 21 con l'SDK di Android Studio; chiave di firma in `android-app/keystore/`, fuori da git). Nell'app WebView "Stampa/PDF" e "CSV" del report non funzionano ancora.
+- Promemoria (`Promemoria` nello schema): appuntamenti personali creati dal calendario (tasto destro); tabella separata da `Intervento`, quindi mai in rapportini, storico, report o totali; visibili a tutti i tecnici, modificabili/spostabili solo dall'autore.
 - Container con `TZ=Europe/Rome`; giorni come stringhe `YYYY-MM-DD` (helper in `src/lib/date.ts`).
 - Comandi: tutto via Docker (Node 22 in container; l'host ha Node 18). Typecheck: `docker run --rm -v "$PWD":/app -w /app node:22-bookworm-slim npx tsc --noEmit`.
 

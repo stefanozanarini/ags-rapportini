@@ -32,6 +32,7 @@ model User {
   attivita         Attivita[]
   sync             SyncStato[]
   chiamateAssegnate Chiamata[] @relation("assegnatario")
+  promemoria       Promemoria[]
 }
 
 model Account {
@@ -253,4 +254,24 @@ model SyncStato {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, fonte])
+}
+
+// Appuntamento/promemoria personale nel calendario: non è un intervento, quindi non entra
+// in rapportini, storico, report e totali. Visibile a tutti, modificabile solo dal suo autore.
+model Promemoria {
+  id      String   @id @default(cuid())
+  userId  String
+  data    DateTime @db.Date
+  // "HH:MM" opzionale (senza = tutto il giorno)
+  inizio  String?
+  minuti  Int      @default(30)
+  titolo  String
+  note    String   @default("")
+
+  creatoIl     DateTime @default(now())
+  aggiornatoIl DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, data])
 }
